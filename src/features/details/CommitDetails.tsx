@@ -392,6 +392,7 @@ export function CommitDetails(props: { tab: MainTab }): JSX.Element {
         if (d) void actions.editFile(d.repoId, f.path);
       },
     },
+    { label: "File history", icon: "log", onSelect: () => { const d = details(); if (d) void actions.fileHistory(d.repoId, f.path); } },
     { separator: true },
     { label: "Copy path", icon: "copy", onSelect: () => void copy(f.path, "path") },
     { label: "Copy file name", onSelect: () => void copy(splitPath(f.path).name, "file name") },

@@ -110,6 +110,7 @@ pub fn run() {
             commands::file_content,
             commands::file_images,
             commands::list_files,
+            commands::file_history,
             commands::read_text_file,
             commands::read_ignore_file,
             commands::last_commit_message,

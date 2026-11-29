@@ -23,7 +23,7 @@ import { validateRefName } from "../features/dialogs/refname";
 import { acceptedTextOf, entryOf, genericConflicts, currentOids, hasStage, isTextConflict, markerLabels, sideStages, versionsOf, worktreeTextOf, type MockConflict } from "./mockConflicts";
 import type {
   CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, CommitRow, ConflictEntry, ConflictLabels, ConflictVersions, ConsoleEntry, DiffSpec,
-  FileChange, FileDiff, FileImages, GraphRow, IgnoreBlock, IgnoreFile, IgnoreTarget, LocalBranch, LogQuery, LogSessionInfo, MergeMode, MergeOpts, OpResult, Project, RefLabel, Refs, RepoChanged, RepoInfo,
+  FileChange, FileDiff, FileHistory, FileImages, GraphRow, IgnoreBlock, IgnoreFile, IgnoreTarget, LocalBranch, LogQuery, LogSessionInfo, MergeMode, MergeOpts, OpResult, Project, RefLabel, Refs, RepoChanged, RepoInfo,
   RepoSummary, ResetMode, Workspace, WorkingTree,
 } from "./types";
 import { ERR_BARE_REPOSITORY, ERR_DEEP_REPOSITORY, ERR_INSIDE_GIT_DIR, ERR_NO_REPOSITORY, type InitInfo } from "./types";
@@ -561,6 +561,29 @@ function fileDiff(repo: MockRepo, spec: DiffSpec, path: string, oldPath: string 
   return buildFileDiff(path, oldPath, seed, status, context);
 }
 
+/** `git log --follow` of one path: the commits of HEAD (newest first) that touch it, the path moving back through renames. */
+function fileHistory(repo: MockRepo, path: string, skip: number, limit: number): FileHistory {
+  const page = Math.min(limit > 0 ? limit : 200, 1000);
+  const commits = [...ancestors(repo, repo.head.oid)]
+    .map((oid) => repo.byOid.get(oid))
+    .filter((c): c is MockCommit => c !== undefined)
+    .sort((a, b) => b.time - a.time || b.seq - a.seq);
+  const all: FileHistory["entries"] = [];
+  let current = path;
+  for (const c of commits) {
+    const f = commitFiles(repo, c).find((x) => x.path === current);
+    if (!f) continue;
+    const author = personOf(c.person, c.time - (hashStr(c.oid) % 6 === 0 ? 1800 : 0));
+    all.push({
+      oid: c.oid, shortOid: c.oid.slice(0, 7), authorName: author.name, authorEmail: author.email, authorTime: author.time,
+      subject: c.subject, status: f.status, path: f.path, oldPath: f.oldPath,
+    });
+    if (f.status === "renamed" && f.oldPath) current = f.oldPath;
+  }
+  const entries = all.slice(skip, skip + page);
+  return { entries, hasMore: all.length > skip + page };
+}
+
 function fileImages(repo: MockRepo, spec: DiffSpec, path: string, oldPath: string | null): FileImages {
   const { status, seed } = diffSide(repo, spec, path);
   return mockFileImages(path, oldPath, seed, status);
@@ -882,6 +905,15 @@ const handlers: Record<string, Handler> = {
     const repo = repoOf(a.repoId);
     c.git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
     return listFiles(repo.worktree, repo.ignored);
+  },
+  file_history: (a, c) => {
+    const repo = repoOf(a.repoId);
+    const path = stringArg(a, "path", "file_history").replace(/\/+$/, "");
+    const bad = filePathError(path);
+    if (bad) fail(bad);
+    c.git(repo, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]);
+    c.git(repo, ["--literal-pathspecs", "log", "--follow", "-z", "-M", "--name-status", "--no-color", "--max-count=201", `--skip=${num(a.skip)}`, "HEAD", "--", path]);
+    return fileHistory(repo, path, num(a.skip), num(a.limit));
   },
   read_text_file: (a) => {
     const repo = repoOf(a.repoId);

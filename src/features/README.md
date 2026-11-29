@@ -19,6 +19,7 @@ Each folder in `src/features/` is one feature with **one root component** (names
 | `dialogs/` | `registerAllDialogs()` | Add `registerDialog(name, Component)` lines. |
 | `merge/` | `registerMergeDialogs()` | No tab of its own: dialogs `conflicts` (`ConflictsDialog`) and `mergeFile` (`MergeFileDialog`), registered from `App`, opened with `actions.openConflicts` / `actions.openMerge`. It also reads `features/diff/syntax.ts` and `wordDiff.ts` (allowed here: they are pure helpers). See "Merge conflicts" below. |
 | `quickedit/` | `QuickEditDialog` | No tab of its own: the dialog `quickEdit`, a small editor for one working tree file (a README, a config file), like "Edit file" on GitHub. Registered lazily by `dialogs/index.ts` (the editor pulls in CodeMirror), opened with `actions.editFile(repoId, path)` from the Local changes menu, the diff header, the Changed files menu, the palette and the "Open .gitignore" toast ("Resolve in editor" on a conflicted row). See "Quick editor" below. It reads `features/diff/syntax.ts`, `imageModel.ts` and `merge/editor.ts` (pure helpers and the syntax plugin). |
+| `history/` | `FileHistoryDialog` | No tab of its own: the dialog `fileHistory` (props `{ repoId, path? }`, no result), opened with `actions.fileHistory(repoId, path?)` from the Local changes menu, the Changed files menu and the palette ("File history…" opens it with the file picker, "File history of the selected file…"). It lists the commits that touched one file across its life, renames included (`file_history` = `git log --follow`, pages of 200), and shows the diff of the file in the selected commit. Registered by `App` with `registerHistoryDialogs(DiffViewer)`: the viewer is handed over (`diffSlot.ts`) because a feature never imports `features/diff`. See "File history" below. |
 | `shell/` | `Shell()` | Window layout (the right column tabs live here). Owned by the foundation, not by feature agents. |
 
 Files in `titlebar/ ... welcome/` currently hold **stubs**. Replace the stub, keep the export name and props.
@@ -114,7 +115,7 @@ summary refresh are done for you. To add a new action, add it to `actions.ts` wi
 
 `registerDialog(name, Component)` and `showDialog(name, props) -> Promise<result | undefined>` (undefined = cancelled).
 Names and their `props` / `result` types are in `DialogRegistry`: `newBranch`, `renameBranch`, `merge`, `rebase`, `reset`,
-`confirm` (done), `push`, `stash`, `tag`, `checkoutRemote`, `settings` (`features/settings`, props `{ section? }`), `clone`, `auth` (opened by `state/auth.ts`, not by features), `conflicts`, `mergeFile`, `quickEdit` (props `{ repoId, path }`, no result). Until a name is registered `showDialog` falls back to
+`confirm` (done), `push`, `stash`, `tag`, `checkoutRemote`, `settings` (`features/settings`, props `{ section? }`), `clone`, `auth` (opened by `state/auth.ts`, not by features), `conflicts`, `mergeFile`, `quickEdit` (props `{ repoId, path }`, no result), `fileHistory` (props `{ repoId, path? }`, no result). Until a name is registered `showDialog` falls back to
 `window.prompt` / `confirm`. A dialog component receives its props plus `close(result?)`:
 
 ```tsx
@@ -221,6 +222,20 @@ The dialog `quickEdit` (`features/quickedit/`) edits one working tree file. It i
 - Commit bar (above the footer): one-line message, `Commit` (Enter) and `Commit & push` (Ctrl+Enter). It saves the text and runs `actions.commitFile` (`api.commitPaths` = `git commit --only -- <path>`), so other staged files stay staged (no stage step: git commits the worktree content of a tracked file, the backend adds a new file itself and unstages it again if the commit fails; a staged rename is committed with both paths). The editor is read-only while it runs. The push goes to the current branch with no dialog (`-u` when it has no upstream). Disabled with a reason in the tooltip: empty message, nothing to commit, conflict markers left, a merge / rebase in progress (git refuses a partial commit), detached HEAD (push only).
 - Backend: `read_text_file`, `write_text_file` and `commit_paths`. A save sends the version that was read; a changed file asks Reload or Overwrite. `write_text_file` emits `repo-changed`, so the changes list and the diff refresh by themselves.
 - A binary file (not a picture) and a file over 2 MiB show a note: the backend sends no content for them. An SVG is text: it opens in the editor (the diff viewer has the picture / text switch).
+
+## File history
+
+The dialog `fileHistory` (`features/history/`) answers "what happened to this file": only the commits that touched it, newest first, from the commit that added it (renames followed).
+
+| File | What it does |
+|---|---|
+| `FileHistoryDialog.tsx` | The window. Left: repository (when the project has several), file picker, commit list. Right: the commit and the `DiffViewer` of the file in it (`spec = { kind: "commit", oid, parent: null }`, `path` and `oldPath` of that commit). |
+| `model.ts` | Pure: `filterFiles` (picker filter), `typedPathOption` (a path that is not on disk, for a deleted file), `pathNote` ("renamed from ..."), `countLabel`. |
+| `diffSlot.ts`, `index.ts` | `registerHistoryDialogs(DiffViewer)` stores the viewer and registers the dialog. |
+
+- Backend: `api.fileHistory(repoId, path, skip, limit)` -> `{ entries, hasMore }`; each entry has `oid`, `shortOid`, `authorName`, `authorEmail`, `authorTime`, `subject`, `status` (added, modified, deleted, renamed, typeChanged), `path` (the name the file had in that commit) and `oldPath` (renames). It walks HEAD (the current branch); `limit` 0 is 200, at most 1000. `skip` is an offset in the list of entries, but the backend cannot use `--skip` with `--follow` (it counts walked commits, so pages overlap): each call walks from HEAD up to `skip + limit + 1` entries and drops the first `skip`. Merges are listed only when they changed the file beyond their parents (`--diff-merges=dense-combined`). gitcore: `history::file_history`; the mock: `fileHistory` in `api/mock.ts`.
+- Keys: `Up` / `Down` / `PageUp` / `PageDown` / `Home` / `End` in the commit list, `Ctrl+P` (or `Ctrl+O`) goes to the picker, `Enter` picks, the first `Esc` in the picker only leaves it when a file is shown.
+- The next page loads when the list reaches its last 30 rows. A failed page stops the automatic loading and shows a Retry row under the list.
 
 ## UI components (`src/components/ui`, `import { ... } from "../../components/ui"`)
 
