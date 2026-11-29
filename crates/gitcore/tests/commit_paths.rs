@@ -124,3 +124,87 @@ fn is_refused_during_a_merge() {
     assert!(ops::commit_paths(&g, &r.info, "m", false, &paths(&["c.txt"])).is_err());
     assert_eq!(r.head(), before);
 }
+
+fn tree(r: &TestRepo) -> Vec<String> {
+    r.sh(&["ls-tree", "-r", "--name-only", "HEAD"])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// A pre-commit hook that refuses every commit.
+fn refuse_commits(r: &TestRepo) {
+    let hooks = r.dir.path().join(".git").join("my-hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    // the test repos turn hooks off (`core.hooksPath=/dev/null`); this one has its own folder
+    r.sh(&["config", "core.hooksPath", hooks.to_str().unwrap()]);
+    let hook = hooks.join("pre-commit");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+#[test]
+fn a_staged_rename_is_committed_as_a_rename_from_either_side() {
+    for edited in ["b.txt", "a.txt"] {
+        let r = TestRepo::new();
+        let g = git();
+        r.commit_file("a.txt", "one\ntwo\nthree\nfour\n", "init");
+        r.commit_file("keep.txt", "k\n", "keep");
+        r.sh(&["mv", "a.txt", "b.txt"]);
+        r.write("b.txt", "one\ntwo\nthree\nfour\nfive\n");
+        stage_file(&r, "keep.txt", "k2\n");
+        ops::commit_paths(&g, &r.info, "Rename", false, &paths(&[edited])).unwrap();
+        // the old name is gone from the tree, the new one is there with the edit
+        assert_eq!(tree(&r), ["b.txt", "keep.txt"], "{edited}");
+        assert_eq!(
+            r.sh(&["show", "HEAD:b.txt"]),
+            "one\ntwo\nthree\nfour\nfive",
+            "{edited}"
+        );
+        // the unrelated staged file stays staged
+        let staged: Vec<_> = status::working_tree(&g, &r.info)
+            .unwrap()
+            .staged
+            .into_iter()
+            .map(|f| f.path)
+            .collect();
+        assert_eq!(staged, ["keep.txt"], "{edited}");
+    }
+}
+
+#[test]
+fn a_tracked_file_is_committed_without_touching_the_index_first() {
+    let r = TestRepo::new();
+    let g = git();
+    r.commit_file("a", "1\n", "init");
+    r.write("a", "2\n");
+    // a failing hook: the commit is refused and the index must be as it was
+    refuse_commits(&r);
+    let before = r.head();
+    assert!(ops::commit_paths(&g, &r.info, "m", false, &paths(&["a"])).is_err());
+    assert_eq!(r.head(), before);
+    let t = status::working_tree(&g, &r.info).unwrap();
+    assert!(t.staged.is_empty());
+    assert_eq!(t.unstaged.len(), 1);
+}
+
+#[test]
+fn an_untracked_file_is_added_and_unstaged_again_when_the_commit_fails() {
+    let r = TestRepo::new();
+    let g = git();
+    r.commit_file("a", "1\n", "init");
+    r.write("new.txt", "n\n");
+    ops::commit_paths(&g, &r.info, "Add new", false, &paths(&["new.txt"])).unwrap();
+    assert_eq!(tree(&r), ["a", "new.txt"]);
+
+    r.write("other.txt", "o\n");
+    refuse_commits(&r);
+    assert!(ops::commit_paths(&g, &r.info, "m", false, &paths(&["other.txt"])).is_err());
+    let t = status::working_tree(&g, &r.info).unwrap();
+    assert!(t.staged.is_empty(), "the add was undone");
+    assert_eq!(t.unstaged.len(), 1);
+}

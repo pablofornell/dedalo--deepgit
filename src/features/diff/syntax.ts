@@ -252,6 +252,9 @@ function tokenizeMake(spec: Spec, text: string): Token[] {
   return scan(spec, text, 0, "make");
 }
 
+/** Languages where `#` is a comment only after whitespace. */
+const WORD_START_HASH = new Set<Lang>(["sh", "yaml", "make", "docker"]);
+
 function scan(spec: Spec, text: string, from: number, lang: Lang): Token[] {
   const out: Token[] = [];
   const n = text.length;
@@ -289,9 +292,10 @@ function scan(spec: Spec, text: string, from: number, lang: Lang): Token[] {
       i = end;
       continue;
     }
-    // `#` starts a comment at the start of a word only (`a#b` in a URL or a value is text)
+    // In shell, YAML, Makefile and Dockerfile `#` starts a comment only at the start of a word (`a#b` in a URL or a value is text).
+    // In the other languages (TOML, Python, Ruby...) it is a comment wherever it appears outside a string.
     const lc = spec.line.find((m) => text.startsWith(m, i));
-    if (lc && !(lc === "#" && i > 0 && !/\s/.test(text[i - 1]))) {
+    if (lc && !(lc === "#" && i > 0 && WORD_START_HASH.has(lang) && !/\s/.test(text[i - 1]))) {
       out.push({ start: i, end: n, kind: "com" });
       break;
     }

@@ -815,8 +815,11 @@ export interface CommitFileResult {
 }
 
 /**
- * Commits one file of one repo and nothing else (the commit bar of the quick editor): stages the file, then runs a
- * path-limited commit (`git commit --only`), so other files that are staged stay staged. With `opts.push` the current
+ * Commits one file of one repo and nothing else (the commit bar of the quick editor) with a path-limited commit
+ * (`git commit --only`), so other files that are staged stay staged. There is no separate stage step: git commits the
+ * worktree content of a tracked file as it is, and the backend adds a new file itself (and unstages it again when the
+ * commit fails), so a failed commit leaves the index as it was. A staged rename is committed with both its paths.
+ * With `opts.push` the current
  * branch is pushed right after, without the push dialog (a branch without an upstream is pushed with `-u`).
  * Errors and the success of each step show as toasts; the result says what happened.
  */
@@ -826,10 +829,7 @@ export async function commitFile(repoId: string, path: string, message: string, 
     verb: "commit",
     past: "Committed",
     repoIds: [repoId],
-    run: async () => {
-      await api.stage(repoId, [path]);
-      return api.commitPaths(repoId, message, [path], opts.signOff ?? false);
-    },
+    run: () => api.commitPaths(repoId, message, [path], opts.signOff ?? false),
     body: () => subject,
   });
   if (r.ok.length === 0) return { committed: false, pushed: false };

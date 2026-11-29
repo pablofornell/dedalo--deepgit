@@ -18,7 +18,7 @@
  *
  * The dialog is loaded on demand (`features/dialogs/index.ts`), because it pulls in the editor.
  */
-import { type JSX, Match, Show, Switch, createSignal, onCleanup, onMount } from "solid-js";
+import { type JSX, Match, Show, Switch, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { EditorState, Text } from "@codemirror/state";
 import { EditorView, type ViewUpdate } from "@codemirror/view";
 import * as api from "../../api/tauri";
@@ -35,6 +35,7 @@ import { conflictCount, goToConflict, setConflictMode } from "./conflictEditor";
 import { createFileState, saveText } from "./editor";
 import { openFind } from "./find/panel";
 import { ImagePreview } from "./ImagePreview";
+import { setReadOnly } from "./lock";
 import { commitBlocker, isStaleVersion, languageLabel, lineEndLabel, pushBlocker } from "./model";
 import "./quickedit.css";
 
@@ -179,6 +180,8 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
         version = await api.writeTextFile(props.repoId, props.path, text, overwrite ? null : version);
         saved = written;
         setDirty(!!view && !view.state.doc.eq(written));
+        // the text is on disk now: a commit that fails later (a hook) must not make the bar think there is nothing to commit
+        setChangedInGit(true);
       }
     } catch (e) {
       setBusy(false);
@@ -201,7 +204,7 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
         view?.focus();
         return;
       }
-      props.close();
+      closeWhenClean();
       return;
     }
     if (stage) {
@@ -214,13 +217,30 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
         return;
       }
       toast({ kind: "success", title: `Resolved ${split.name}`, body: repo()?.name, repoId: props.repoId });
-      props.close();
+      if (!closeWhenClean()) return;
       await actions.offerContinue(props.repoId);
       return;
     }
     toast({ kind: "success", title: `Saved ${split.name}`, body: repo()?.name, repoId: props.repoId });
-    props.close();
+    closeWhenClean();
   };
+
+  /** Closes after a save or commit, unless text was typed meanwhile (the editor is read-only while busy, so this is a safety net). */
+  const closeWhenClean = (): boolean => {
+    if (dirty()) {
+      setBusy(false);
+      view?.focus();
+      return false;
+    }
+    props.close();
+    return true;
+  };
+
+  // no typing while a save or a commit runs: the text that arrives meanwhile would be lost when the dialog closes
+  createEffect(() => {
+    const locked = busy();
+    if (view) setReadOnly(view, locked);
+  });
 
   /** Saves the file and stages it. Refused (with a warning) while a conflict marker is left in the text. */
   const markResolved = (): void => {

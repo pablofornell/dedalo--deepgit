@@ -147,6 +147,11 @@ describe("tokenize: the other languages", () => {
     expect(kinds("sh", "curl http://a/b#c")).toEqual([]);
     expect(kinds("yaml", "url: http://a/b#c")).toEqual(["field:url"]);
   });
+  it("# is a comment right after code in TOML, Python and Ruby", () => {
+    expect(kinds("toml", 'a = "b"# c')).toEqual(["field:a", 'str:"b"', "com:# c"]);
+    expect(kinds("py", "foo(1)# don't")).toEqual(["fn:foo", "num:1", "com:# don't"]);
+    expect(kinds("ruby", "x = 1# c")).toEqual(["num:1", "com:# c"]);
+  });
   it("markdown links, bold and quotes", () => {
     expect(kinds("md", "see [docs](http://a.b) now")).toEqual(["fn:[docs]", "str:(http://a.b)"]);
     expect(kinds("md", "a **bold** b")).toEqual(["kw:**bold**"]);
