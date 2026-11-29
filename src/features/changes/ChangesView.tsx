@@ -21,7 +21,7 @@ import { changesRepoId, changesScopeRepos, fileFor, mainTab, selectFile, setChan
 import { isRepoFilterActive, projectRepos, repoById, summary } from "../../state/workspace";
 import { CommitBox, DEFAULT_HEIGHT, type CommitTarget } from "./CommitBox";
 import {
-  PANES, PANE_TITLE, allDirKeys, allDirsCollapsed, buildRows, collapseDirs, expandDirs, isSelectableKey, nearestSurvivor, paneOfKey, rangeKeys, repoIdOfKey, rowItems, sectionFiles, selectedItems, stashFilesOf,
+  PANES, PANE_TITLE, allDirKeys, allFileKeys, collapsedAncestorKey, allDirsCollapsed, buildRows, collapseDirs, expandDirs, isSelectableKey, nearestSurvivor, paneOfKey, rangeKeys, repoIdOfKey, rowItems, sectionFiles, selectedItems, stashFilesOf,
   type FileItem, type Pane, type Row, type Section, type ViewMode,
 } from "./model";
 import { cssPx, isCompact, stagedHeight } from "./layout";
@@ -246,15 +246,27 @@ export function ChangesView(): JSX.Element {
     }
   };
 
-  /** A reload moved or removed rows: drop vanished keys and move the cursor to the nearest surviving file. */
+  /** Files that exist now, shown or not: a row that is missing from the list but exists is hidden by a collapsed folder, not gone. */
+  const existing = createMemo(() => allFileKeys(scope().flatMap((r) => (trees()[r.id] ? [{ repoId: r.id, wt: trees()[r.id] }] : []))));
+  const dirKeySet = createMemo(() => new Set(dirKeys()));
+
+  /** A reload moved or removed rows: drop vanished keys and move the cursor to the nearest surviving file. A row that a collapse
+   *  only hid keeps its selection, and the cursor goes to the collapsed folder that hides it (the diff stays on the file). */
   createEffect(
     on(rows, (cur, prev) => {
       if (!prev) return;
       const alive = new Set(cur.map((r) => r.key));
+      const folded = (k: string): string | null => (alive.has(k) || !(existing().has(k) || dirKeySet().has(k)) ? null : collapsedAncestorKey(k, cur, collapsed()));
       const sel = selected();
-      const kept = [...sel].filter((k) => alive.has(k));
+      const kept = [...sel].filter((k) => alive.has(k) || folded(k) !== null);
       const c = cursor();
-      const cursorLost = c !== null && !alive.has(c);
+      const hiddenCursor = c !== null ? folded(c) : null;
+      if (hiddenCursor !== null) {
+        setCursor(hiddenCursor);
+        const a = anchor();
+        if (a !== null && !alive.has(a)) setAnchor(hiddenCursor);
+      }
+      const cursorLost = c !== null && !alive.has(c) && hiddenCursor === null;
       if (kept.length !== sel.size || cursorLost) {
         if (kept.length === 0 && c !== null && sel.size > 0) {
           const repoId = repoIdOfKey(c);

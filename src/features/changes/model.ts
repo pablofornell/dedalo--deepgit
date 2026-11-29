@@ -220,6 +220,31 @@ export const collapseDirs = (collapsed: ReadonlySet<string>, dirKeys: readonly s
 /** `collapsed` without any folder (also the ones that no longer exist). Repo and section rows keep their state. */
 export const expandDirs = (collapsed: ReadonlySet<string>): Set<string> => new Set([...collapsed].filter((k) => !isDirKey(k)));
 
+/** Keys of every file row of the working trees, in every section (what exists, whether its row is visible or not). */
+export function allFileKeys(repos: readonly RepoFiles[]): Set<string> {
+  const keys = new Set<string>();
+  for (const { repoId, wt } of repos) for (const section of SECTIONS) for (const f of sectionFiles(wt, section)) keys.add(fileKey(repoId, section, f.path));
+  return keys;
+}
+
+/**
+ * The visible row that hides `key` because it is collapsed: a folder above a file or folder, else the Conflicts header,
+ * else the repo row. `null` when nothing in `rows` hides it. The cursor moves to that row after "Collapse all" instead
+ * of jumping to an unrelated file. Keys are `f:<repo>:<section>:<path>` / `d:<repo>:<section>:<path>`.
+ */
+export function collapsedAncestorKey(key: string, rows: readonly Row[], collapsed: ReadonlySet<string>): string | null {
+  if (!isSelectableKey(key)) return null;
+  const [, repoId, section, ...rest] = key.split(":");
+  const path = rest.join(":");
+  for (const r of rows) {
+    if (r.kind === "dir" && !r.open && r.repoId === repoId && r.section === section && path.startsWith(r.path + "/")) return r.key;
+  }
+  const head = rows.find((r) => r.kind === "section" && !r.open && r.repoId === repoId && r.section === section);
+  if (head) return head.key;
+  const repoRow = rows.find((r) => r.kind === "repo" && r.repoId === repoId && collapsed.has(r.key) && r.key === repoKey(repoId, section === "staged" ? "staged" : "work"));
+  return repoRow?.key ?? null;
+}
+
 /** Files a row stands for: the file itself, or every file below a directory. Header rows have none. */
 export function rowItems(row: Row): FileItem[] {
   if (row.kind === "file") return [{ repoId: row.repoId, section: row.section, file: row.file }];

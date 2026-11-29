@@ -124,6 +124,7 @@ export function CommitBox(props: CommitBoxProps): JSX.Element {
   const run = async (push: boolean) => {
     if (!canCommit()) return;
     const repos = commitRepos();
+    const amending = amend();
     setBusy(true);
     try {
       const r = await actions.commit(repos.map((x) => x.id), message().trim(), { amend: amend(), signOff: signOff() });
@@ -133,7 +134,8 @@ export function CommitBox(props: CommitBoxProps): JSX.Element {
         setAmend(false);
         amendLoaded = "";
       }
-      if (push) await actions.pushAfterCommit(r.ok);
+      // an amended commit that was already pushed needs a force push: the dialog lets the user choose it; a new commit goes out by itself
+      if (push) await (amending ? actions.push(r.ok) : actions.pushAfterCommit(r.ok));
     } finally {
       setBusy(false);
     }
