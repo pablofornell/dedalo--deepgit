@@ -9,7 +9,7 @@ import { type JSX, Match, Show, Switch, batch, createEffect, createMemo, createR
 import { isImagePath } from "../../api/imageFiles";
 import * as api from "../../api/tauri";
 import type { DiffSpec, FileDiff, HunkRef } from "../../api/types";
-import { Button, EmptyState, Icon, IconButton, SegmentedControl, Spinner, StatusLetter, copyText, fileIconFor, openMenu, shortOid, splitDragging, splitPath, statusColorVar, toast, type MenuItem } from "../../components/ui";
+import { Button, EmptyState, Icon, IconButton, SegmentedControl, Spinner, StatusLetter, copyText, fileIconFor, openContextMenu, openMenu, plural, shortOid, splitDragging, splitPath, statusColorVar, toast, type MenuItem } from "../../components/ui";
 import { editFile } from "../../state/actions";
 import { confirmAction } from "../../state/dialogs";
 import { repoVersion, workingTreeVersion } from "../../state/events";
@@ -20,7 +20,7 @@ import { chooseDiffMode, collapseOn, explicitDiffMode, ignoreWs, lineNumbersOn, 
 import { activateDiff, releaseDiff, type DiffController } from "./diffKeys";
 import { NARROW_DIFF_PX, effectiveDiffMode } from "./diffMode";
 import {
-  BIG_DIFF_LINES, CONTEXT, FULL_CONTEXT, buildItems, countLines, isWhitespaceOnly, statusOf, toSideBySide, toUnified, usableFull,
+  BIG_DIFF_LINES, CONTEXT, FULL_CONTEXT, buildItems, countLines, isWhitespaceOnly, sideText, statusOf, toSideBySide, toUnified, unifiedText, usableFull,
   type ChangeMark, type Model, type SbsRow, type UniRow,
 } from "./diffModel";
 import { SbsHalf, UnifiedRow, type RowCtx } from "./DiffRows";
@@ -506,6 +506,60 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
     openMenu(e.currentTarget as HTMLElement, items);
   };
 
+  // ---------------------------------------------------------------- copy
+
+  // The panes mount only the visible rows, so the DOM cannot give the whole text. "Select all" selects the contents of the
+  // pane; when a pane is selected completely, Copy (Ctrl+C or the menu) puts the text of the model on the clipboard instead.
+  // A drag selection copies what the browser selected, as usual.
+  const paneText = (pane: HTMLElement): string => {
+    const v = view();
+    return v.kind === "uni" ? unifiedText(v.m.rows) : sideText(v.m.rows, pane === left ? "l" : "r");
+  };
+  /** Panes whose whole content is inside the selection. */
+  const selectedPanes = (): HTMLElement[] => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return [];
+    return [left, primary].filter((p): p is HTMLDivElement => !!p && !!p.firstElementChild && sel.containsNode(p.firstElementChild, false));
+  };
+  const selectedText = (): string => {
+    const whole = selectedPanes();
+    return whole.length > 0 ? whole.map(paneText).join("\n") : (window.getSelection()?.toString() ?? "");
+  };
+  const selectPane = (pane: HTMLElement) => {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(pane);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+  const copyLines = async (text: string) => {
+    if (text === "") return;
+    const n = text.split("\n").length;
+    if (await copyText(text)) toast({ kind: "success", title: "Copied", body: plural(n, "line"), timeout: 2000 });
+  };
+  const onCopy = (e: ClipboardEvent) => {
+    if (selectedPanes().length === 0 || !e.clipboardData) return;
+    e.clipboardData.setData("text/plain", selectedText());
+    e.preventDefault();
+  };
+  const onPaneKey = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      selectPane(e.currentTarget as HTMLElement);
+    }
+  };
+  const paneMenu = (e: MouseEvent) => {
+    const pane = e.currentTarget as HTMLElement;
+    const picked = selectedText();
+    openContextMenu(e, [
+      { label: "Copy", icon: "copy", shortcut: "Ctrl+C", disabled: picked.trim() === "", onSelect: () => void copyLines(picked) },
+      { label: "Select all", shortcut: "Ctrl+A", onSelect: () => selectPane(pane) },
+      { separator: true },
+      { label: "Copy all", icon: "copy", tooltip: "Copy every line of this side", disabled: paneText(pane) === "", onSelect: () => void copyLines(paneText(pane)) },
+    ]);
+  };
+
   // ---------------------------------------------------------------- body
 
   const hasBody = () => {
@@ -529,6 +583,7 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
       classList={{ "has-no-ln": !lineNumbersOn(), "is-narrow": narrow() }}
       style={{ "--dgd-ln-digits": String(lnDigits()) }}
       onPointerDown={() => activateDiff(controller)}
+      onCopy={onCopy}
       onFocusIn={() => activateDiff(controller)}
     >
       <div class="dg-diff-head">
@@ -664,13 +719,15 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
                   <span class="dg-diff-cap-label">{captions().r[1]}</span>
                 </div>
                 <div
-                  class="dg-diff-pane"
+                  class="dg-diff-pane dg-selectable"
                   tabindex={0}
                   ref={(el) => attachPrimary(el, false)}
                   onScroll={onPrimaryScroll}
                   onWheel={(e) => void onHorizontalWheel(e)}
                   onPointerMove={(e) => onPanePointerMove(e, primary)}
                   onPointerLeave={stopPointerScroll}
+                  onKeyDown={onPaneKey}
+                  onContextMenu={paneMenu}
                 >
                   <div class="dg-diff-spacer" style={spacerStyle()}>
                     <For each={indexes()}>
@@ -692,13 +749,15 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
                 <span class="dg-diff-cap-label">{captions().r[1]}</span>
               </div>
               <div
-                class="dg-diff-pane dg-diff-pane-l"
+                class="dg-diff-pane dg-diff-pane-l dg-selectable"
                 tabindex={-1}
                 ref={(el) => (left = el)}
                 onScroll={onLeftScroll}
                 onWheel={onLeftWheel}
                 onPointerMove={(e) => onPanePointerMove(e, left)}
                 onPointerLeave={stopPointerScroll}
+                onKeyDown={onPaneKey}
+                onContextMenu={paneMenu}
               >
                 <div class="dg-diff-spacer" style={spacerStyle()}>
                   <For each={indexes()}>
@@ -708,13 +767,15 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
               </div>
               <div class="dg-diff-gap" aria-hidden="true" />
               <div
-                class="dg-diff-pane dg-diff-pane-r"
+                class="dg-diff-pane dg-diff-pane-r dg-selectable"
                 tabindex={0}
                 ref={(el) => attachPrimary(el, true)}
                 onScroll={onPrimaryScroll}
                 onWheel={(e) => void onHorizontalWheel(e)}
                 onPointerMove={(e) => onPanePointerMove(e, primary)}
                 onPointerLeave={stopPointerScroll}
+                onKeyDown={onPaneKey}
+                onContextMenu={paneMenu}
               >
                 <div class="dg-diff-spacer" style={spacerStyle()}>
                   <For each={indexes()}>
