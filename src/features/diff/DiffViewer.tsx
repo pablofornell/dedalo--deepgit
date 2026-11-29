@@ -664,7 +664,7 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
                   <span class="dg-diff-cap-label">{captions().r[1]}</span>
                 </div>
                 <div
-                  class="dg-diff-pane"
+                  class="dg-diff-pane dg-selectable"
                   tabindex={0}
                   ref={(el) => attachPrimary(el, false)}
                   onScroll={onPrimaryScroll}
@@ -692,7 +692,7 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
                 <span class="dg-diff-cap-label">{captions().r[1]}</span>
               </div>
               <div
-                class="dg-diff-pane dg-diff-pane-l"
+                class="dg-diff-pane dg-diff-pane-l dg-selectable"
                 tabindex={-1}
                 ref={(el) => (left = el)}
                 onScroll={onLeftScroll}
@@ -708,7 +708,7 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
               </div>
               <div class="dg-diff-gap" aria-hidden="true" />
               <div
-                class="dg-diff-pane dg-diff-pane-r"
+                class="dg-diff-pane dg-diff-pane-r dg-selectable"
                 tabindex={0}
                 ref={(el) => attachPrimary(el, true)}
                 onScroll={onPrimaryScroll}

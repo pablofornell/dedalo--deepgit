@@ -6,7 +6,22 @@ import { plural, toast } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { confirmAction } from "../../state/dialogs";
 import { repoById } from "../../state/workspace";
+import { createInflightGuard } from "./inflight";
 import { groupByRepo, type FileItem } from "./model";
+
+/** Paths with a stage or unstage call still running: a repeated click, Space or menu item cannot send them again before the list reloads. */
+const running = createInflightGuard();
+
+/** Runs `call` for the `paths` that no other stage / unstage call is working on. */
+async function guarded(repoId: string, paths: string[], call: (paths: string[]) => Promise<unknown>): Promise<void> {
+  const todo = running.claim(repoId, paths);
+  if (todo.length === 0) return;
+  try {
+    await call(todo);
+  } finally {
+    running.release(repoId, todo);
+  }
+}
 
 /** Paths git needs to touch for a file: a rename also affects its old path when it is unstaged. */
 const pathsOf = (items: readonly FileItem[], withOld: boolean): string[] => {
@@ -27,13 +42,13 @@ export const discardable = (items: readonly FileItem[]): FileItem[] => items.fil
 /** Stages the unstaged / conflicted files (a conflicted file is marked resolved). */
 export async function stageItems(items: readonly FileItem[]): Promise<void> {
   const todo = items.filter((i) => i.section !== "staged");
-  await Promise.all([...groupByRepo(todo)].map(([repoId, list]) => actions.stage(repoId, pathsOf(list, false))));
+  await Promise.all([...groupByRepo(todo)].map(([repoId, list]) => guarded(repoId, pathsOf(list, false), (paths) => actions.stage(repoId, paths))));
 }
 
 /** Unstages the staged files. */
 export async function unstageItems(items: readonly FileItem[]): Promise<void> {
   const todo = items.filter((i) => i.section === "staged");
-  await Promise.all([...groupByRepo(todo)].map(([repoId, list]) => actions.unstage(repoId, pathsOf(list, true))));
+  await Promise.all([...groupByRepo(todo)].map(([repoId, list]) => guarded(repoId, pathsOf(list, true), (paths) => actions.unstage(repoId, paths))));
 }
 
 /** Space: stages when anything is not staged yet, otherwise unstages. */

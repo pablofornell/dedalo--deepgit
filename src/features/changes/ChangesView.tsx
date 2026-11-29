@@ -7,7 +7,7 @@ import { For, type JSX, Show, createEffect, createMemo, createResource, createSi
 import * as api from "../../api/tauri";
 import type { RepoStateKind, WorkingTree } from "../../api/types";
 import {
-  Button, HeaderSlot, Icon, SegmentedControl, Splitter, copyText, joinRepoPath, loadSplitSize, openContextMenu, plural,
+  Button, HeaderSlot, Icon, IconButton, SegmentedControl, Splitter, copyText, joinRepoPath, loadSplitSize, openContextMenu, plural,
   type MenuItem, type VirtualListApi,
 } from "../../components/ui";
 import * as actions from "../../state/actions";
@@ -21,7 +21,7 @@ import { changesRepoId, changesScopeRepos, fileFor, mainTab, selectFile, setChan
 import { isRepoFilterActive, projectRepos, repoById, summary } from "../../state/workspace";
 import { CommitBox, DEFAULT_HEIGHT, type CommitTarget } from "./CommitBox";
 import {
-  PANES, PANE_TITLE, buildRows, isSelectableKey, nearestSurvivor, paneOfKey, rangeKeys, repoIdOfKey, rowItems, sectionFiles, selectedItems, stashFilesOf,
+  PANES, PANE_TITLE, allDirKeys, allDirsCollapsed, buildRows, collapseDirs, expandDirs, isSelectableKey, nearestSurvivor, paneOfKey, rangeKeys, repoIdOfKey, rowItems, sectionFiles, selectedItems, stashFilesOf,
   type FileItem, type Pane, type Row, type Section, type ViewMode,
 } from "./model";
 import { cssPx, isCompact, stagedHeight } from "./layout";
@@ -129,6 +129,12 @@ export function ChangesView(): JSX.Element {
       if (!next.delete(key)) next.add(key);
       return next;
     });
+
+  /** Every folder of both zones, whatever is collapsed (the "Collapse all folders" button acts on these). */
+  const dirKeys = createMemo(() => allDirKeys(scope().flatMap((r) => (trees()[r.id] ? [{ repoId: r.id, wt: trees()[r.id] }] : [])), mode()));
+  const foldersCollapsed = () => allDirsCollapsed(collapsed(), dirKeys());
+  /** Collapses every folder; when all are collapsed already, opens them all. Repo and section rows keep their state. */
+  const toggleAllFolders = () => setCollapsed((c) => (allDirsCollapsed(c, dirKeys()) ? expandDirs(c) : collapseDirs(c, dirKeys())));
 
   // ------------------------------------------------------------ selection
 
@@ -666,6 +672,12 @@ export function ChangesView(): JSX.Element {
     <div class="dg-changes" ref={root}>
       <HeaderSlot name="main">
         <Show when={active()}>
+          <IconButton
+            icon={foldersCollapsed() ? "expand" : "collapse"}
+            label={mode() === "flat" ? "Collapse all folders (tree layout only)" : foldersCollapsed() ? "Expand all folders" : "Collapse all folders"}
+            disabled={dirKeys().length === 0}
+            onClick={toggleAllFolders}
+          />
           <SegmentedControl<ViewMode>
             label="File layout"
             value={mode()}

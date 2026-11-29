@@ -24,7 +24,7 @@ import { dismissAutoFetchFor } from "./alerts";
 import { confirmAction, showDialog, type PushResult, type StashFiles } from "./dialogs";
 import { notifyRepoChanged } from "./events";
 import { openBottomTool } from "./layout";
-import { planPush } from "./pushPlan";
+import { autoRemote, planPush, type PushPlan } from "./pushPlan";
 import { beginRepoOp } from "./repoBusy";
 import { remoteCounterpart, splitRemoteRef } from "./remoteRefs";
 import { cachedRefs, ensureRefs, hasLocalBranch, hasRemoteBranch, refreshRefs } from "./refs";
@@ -594,6 +594,19 @@ export interface PushOptions {
   force?: boolean;
   setUpstream?: boolean;
   tags?: boolean;
+  /**
+   * No dialog (implies `ask: false`) and a remote for branches without an upstream: `origin`, else the only remote.
+   * Used by "Commit and Push". `pushAfterCommit` handles the repos where that cannot be decided.
+   */
+  auto?: boolean;
+}
+
+/** What `push` does for one repo, from its summary and refs. Without a summary nothing is known: the request goes as it is. */
+function pushPlanOf(id: string, o: PushResult): PushPlan {
+  const s = summary(id);
+  if (!s) return { skip: null, branch: o.branch, remote: o.remote, setUpstream: o.setUpstream, upstream: null, ahead: 0, retargetedFrom: null, target: null, targetExists: false };
+  const refs = cachedRefs(id);
+  return planPush({ branch: s.branch, upstream: s.upstream ?? null, ahead: s.ahead, local: refs?.local, refs }, o);
 }
 
 /**
@@ -604,19 +617,14 @@ export interface PushOptions {
 export async function push(repoIds: RepoIds, opts: PushOptions = {}): Promise<BatchResult> {
   const ids = toIds(repoIds);
   let o: PushResult = { remote: opts.remote ?? null, branch: opts.branch ?? null, force: opts.force ?? false, setUpstream: opts.setUpstream ?? false, tags: opts.tags ?? false };
-  if (opts.ask ?? true) {
+  if ((opts.ask ?? true) && !opts.auto) {
     const r = await showDialog("push", { repoIds: ids, branch: opts.branch ?? undefined });
     if (!r) return emptyResult(true);
     o = r;
   }
   // a non-HEAD branch is judged by its own upstream/ahead, which only the refs know
   await ensureRefs(ids);
-  const planOf = (id: string) => {
-    const s = summary(id);
-    if (!s) return { skip: null, branch: o.branch, remote: o.remote, setUpstream: o.setUpstream, upstream: null, ahead: 0, retargetedFrom: null, target: null, targetExists: false };
-    const refs = cachedRefs(id);
-    return planPush({ branch: s.branch, upstream: s.upstream ?? null, ahead: s.ahead, local: refs?.local, refs }, o);
-  };
+  const planOf = (id: string) => pushPlanOf(id, o);
   const pushed = new Map<string, number>();
   const retargeted = new Map<string, string>();
   return runBatch({
@@ -630,7 +638,8 @@ export async function push(repoIds: RepoIds, opts: PushOptions = {}): Promise<Ba
       pushed.set(id, plan.ahead);
       // the branch tracked a differently named upstream: it goes to <remote>/<branch> and tracks that from now on
       if (plan.retargetedFrom && plan.branch && plan.target) retargeted.set(id, `${plan.branch} to ${plan.targetExists ? "" : "new "}${plan.target} (it tracked ${plan.retargetedFrom})`);
-      return api.push(id, { remote: plan.remote, branch: plan.branch, force: o.force, setUpstream: plan.setUpstream, tags: o.tags });
+      const remote = plan.remote ?? (opts.auto ? autoRemote(plan, cachedRefs(id)).remote : null);
+      return api.push(id, { remote, branch: plan.branch, force: o.force, setUpstream: plan.setUpstream, tags: o.tags });
     },
     body: (r) => {
       const n = r.ok.reduce((sum, id) => sum + (pushed.get(id) ?? 0), 0);
@@ -639,6 +648,24 @@ export async function push(repoIds: RepoIds, opts: PushOptions = {}): Promise<Ba
       return n > 0 ? `${plural(n, "commit")} pushed${r.skipped.length ? `. ${r.skipped.length} skipped.` : "."}` : undefined;
     },
   });
+}
+
+/**
+ * The push of "Commit and Push": no dialog, the user already chose to push. Each repo pushes its current branch to its
+ * upstream; without one, to `origin` (or the only remote) and sets the upstream. Credential prompts, progress and toasts
+ * are those of `push`. The summaries are reloaded first: the commit just moved `ahead`, and a stale 0 would skip the push.
+ * Only a repo with several remotes, none of them `origin`, and no upstream still opens the push dialog (nothing to decide it by).
+ */
+export async function pushAfterCommit(repoIds: RepoIds): Promise<BatchResult> {
+  const ids = toIds(repoIds);
+  await refreshSummaries(ids);
+  await ensureRefs(ids);
+  const none: PushResult = { remote: null, branch: null, force: false, setUpstream: false, tags: false };
+  const undecided = ids.filter((id) => autoRemote(pushPlanOf(id, none), cachedRefs(id)).ask);
+  const direct = ids.filter((id) => !undecided.includes(id));
+  const r = direct.length > 0 ? await push(direct, { auto: true }) : emptyResult();
+  if (undecided.length > 0) await push(undecided);
+  return r;
 }
 
 // ---------------------------------------------------------------- stash and tags

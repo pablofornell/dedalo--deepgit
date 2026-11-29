@@ -94,7 +94,7 @@ export function CommitBox(props: CommitBoxProps): JSX.Element {
   const overLimit = () => subjectLen() > SUBJECT_LIMIT;
   const hasMessage = () => message().trim().length > 0;
   const blocker = (): string | null => {
-    if (busy()) return "A commit is running.";
+    if (busy()) return "A commit or push is running.";
     if (commitRepos().length === 0) return "Nothing is staged. Stage files first, or tick Amend.";
     if (!hasMessage()) return "Write a commit message first.";
     return null;
@@ -133,7 +133,7 @@ export function CommitBox(props: CommitBoxProps): JSX.Element {
         setAmend(false);
         amendLoaded = "";
       }
-      if (push) await actions.push(r.ok);
+      if (push) await actions.pushAfterCommit(r.ok);
     } finally {
       setBusy(false);
     }

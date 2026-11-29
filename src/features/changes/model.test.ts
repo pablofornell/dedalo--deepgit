@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { FileChange, WorkingTree } from "../../api/types";
 import {
-  buildRows, buildTree, commitLabel, dirKey, fileKey, groupByRepo, nearestSurvivor, paneOfKey, rangeKeys, repoKey, rowItems, sectionKey,
+  allDirKeys, allDirsCollapsed, buildRows, buildTree, collapseDirs, commitLabel, expandDirs, dirKey, fileKey, groupByRepo, nearestSurvivor, paneOfKey, rangeKeys, repoKey, rowItems, sectionKey,
   selectedItems, stashFilesOf, subjectLength, type Row,
 } from "./model";
 
@@ -168,5 +168,44 @@ describe("commit message helpers", () => {
     expect(commitLabel(3, false)).toBe("Commit in 3 repos");
     expect(commitLabel(1, true)).toBe("Amend commit");
     expect(commitLabel(2, true)).toBe("Amend commit in 2 repos");
+  });
+});
+
+describe("collapse all folders", () => {
+  const repos = [{ repoId: "r1", wt: wt(["src/a/x.ts", "top.ts"], ["src/a/y.ts", "src/b/z.ts", "docs/m/n/o.md"]) }];
+
+  it("lists the folders of both zones and none in the flat layout", () => {
+    expect(allDirKeys(repos, "tree").sort()).toEqual([
+      dirKey("r1", "staged", "src/a"),
+      dirKey("r1", "unstaged", "docs/m/n"),
+      dirKey("r1", "unstaged", "src"),
+      dirKey("r1", "unstaged", "src/a"),
+      dirKey("r1", "unstaged", "src/b"),
+    ].sort());
+    expect(allDirKeys(repos, "flat")).toEqual([]);
+  });
+
+  it("includes nested folders that sit under a collapsed parent", () => {
+    expect(allDirKeys(repos, "tree")).toContain(dirKey("r1", "unstaged", "src/b"));
+  });
+
+  it("collapses every folder, so only the top level rows remain", () => {
+    const keys = allDirKeys(repos, "tree");
+    const collapsed = collapseDirs(new Set<string>(), keys);
+    expect(allDirsCollapsed(collapsed, keys)).toBe(true);
+    const rows = buildRows({ repos, grouped: false, mode: "tree", collapsed, pane: "work" });
+    expect(rows.map((r) => r.kind)).toEqual(["dir", "dir"]);
+  });
+
+  it("expands every folder but keeps repo and section state", () => {
+    const keep = [repoKey("r1"), sectionKey("r1", "conflicts")];
+    const collapsed = expandDirs(new Set([...keep, dirKey("r1", "unstaged", "src"), dirKey("r2", "staged", "old")]));
+    expect([...collapsed].sort()).toEqual([...keep].sort());
+  });
+
+  it("is not 'all collapsed' while a folder is open, or without folders", () => {
+    const keys = allDirKeys(repos, "tree");
+    expect(allDirsCollapsed(new Set(keys.slice(1)), keys)).toBe(false);
+    expect(allDirsCollapsed(new Set<string>(), [])).toBe(false);
   });
 });

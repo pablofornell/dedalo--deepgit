@@ -196,6 +196,30 @@ export function buildRows(input: BuildInput): Row[] {
   return out;
 }
 
+// ---------------------------------------------------------------- collapse all folders
+
+/** Prefix of the keys of folder rows (`dirKey`). */
+const isDirKey = (key: string): boolean => key.startsWith("d:");
+
+/** Keys of every folder row of both zones, as if nothing were collapsed. Empty in the flat layout (it has no folders). */
+export function allDirKeys(repos: readonly RepoFiles[], mode: ViewMode): string[] {
+  if (mode === "flat") return [];
+  const keys = new Set<string>();
+  for (const pane of PANES) {
+    for (const row of buildRows({ repos, grouped: false, mode, collapsed: new Set<string>(), pane })) if (row.kind === "dir") keys.add(row.key);
+  }
+  return [...keys];
+}
+
+/** True when every folder in `dirKeys` is collapsed (and there is one): the button then offers "Expand all". */
+export const allDirsCollapsed = (collapsed: ReadonlySet<string>, dirKeys: readonly string[]): boolean => dirKeys.length > 0 && dirKeys.every((k) => collapsed.has(k));
+
+/** `collapsed` with every folder in `dirKeys` added. Repo and section rows keep their state. */
+export const collapseDirs = (collapsed: ReadonlySet<string>, dirKeys: readonly string[]): Set<string> => new Set([...collapsed, ...dirKeys]);
+
+/** `collapsed` without any folder (also the ones that no longer exist). Repo and section rows keep their state. */
+export const expandDirs = (collapsed: ReadonlySet<string>): Set<string> => new Set([...collapsed].filter((k) => !isDirKey(k)));
+
 /** Files a row stands for: the file itself, or every file below a directory. Header rows have none. */
 export function rowItems(row: Row): FileItem[] {
   if (row.kind === "file") return [{ repoId: row.repoId, section: row.section, file: row.file }];
