@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { planPush, remoteOfUpstream, type PushRepoState, type PushRequest } from "./pushPlan";
+import { autoRemote, planPush, remoteOfUpstream, type PushRepoState, type PushRequest } from "./pushPlan";
 
 const req = (o: Partial<PushRequest> = {}): PushRequest => ({ remote: null, branch: null, force: false, setUpstream: false, tags: false, ...o });
 const repo = (o: Partial<PushRepoState> = {}): PushRepoState => ({ branch: "main", upstream: "origin/main", ahead: 2, ...o });
@@ -71,5 +71,28 @@ describe("planPush", () => {
   it("a same-named upstream on a slash remote is not retargeted", () => {
     const refs = { remote: [], remotes: [{ name: "team/fork", url: "" }] };
     expect(planPush(repo({ branch: "feat/x", upstream: "team/fork/feat/x", ahead: 1, refs }), req())).toMatchObject({ retargetedFrom: null, remote: "team/fork", setUpstream: false });
+  });
+});
+
+describe("autoRemote", () => {
+  const plan = (o: Partial<Parameters<typeof autoRemote>[0]> = {}) => ({ skip: null, branch: "main", remote: null, ...o });
+  const remotes = (...names: string[]) => ({ remotes: names.map((name) => ({ name, url: "" })) });
+  it("keeps the remote of the plan (the upstream's)", () => {
+    expect(autoRemote(plan({ remote: "fork" }), remotes("origin", "fork"))).toEqual({ remote: "fork", ask: false });
+  });
+  it("uses origin when there is no upstream, even with several remotes", () => {
+    expect(autoRemote(plan(), remotes("fork", "origin"))).toEqual({ remote: "origin", ask: false });
+  });
+  it("uses the only remote when it is not called origin", () => {
+    expect(autoRemote(plan(), remotes("upstream"))).toEqual({ remote: "upstream", ask: false });
+  });
+  it("asks when there are several remotes and none is origin", () => {
+    expect(autoRemote(plan(), remotes("a", "b"))).toEqual({ remote: null, ask: true });
+  });
+  it("leaves the default to the backend without remotes or refs, and never asks for a skipped repo", () => {
+    expect(autoRemote(plan(), remotes())).toEqual({ remote: null, ask: false });
+    expect(autoRemote(plan(), undefined)).toEqual({ remote: null, ask: false });
+    expect(autoRemote(plan({ skip: "nothing to push" }), remotes("a", "b"))).toEqual({ remote: null, ask: false });
+    expect(autoRemote(plan({ branch: null }), remotes("a", "b"))).toEqual({ remote: null, ask: false });
   });
 });

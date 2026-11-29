@@ -96,7 +96,7 @@ await actions.createBranch([repoId], oid, { startLabel: "api-gateway @ 9f3c2a1" 
 await actions.merge([repoId], "origin/main");   // dialog "merge": mode, message, --no-commit, unrelated histories (rules in api/mergeRules.ts)
 actions.cloneRepository(url?);                  // dialog "clone" (it runs actions.startClone itself and shows git's progress)
 await actions.rebase(ids, "main"); actions.reset(ids, oid); actions.cherryPick(repoId, [oid]); actions.revert(repoId, oid);
-await actions.fetch(ids); actions.fetchAll(); actions.pull(ids); actions.push(ids);   // push opens the "push" dialog
+await actions.fetch(ids); actions.fetchAll(); actions.pull(ids); actions.push(ids);   // push opens the "push" dialog; actions.pushAfterCommit(ids) pushes with no dialog (Commit and Push)
 actions.stashSave(ids); actions.stashSave([], { [repoId]: { paths, count, untracked } }) /* only those files */; actions.stashApply(repoId, 0); actions.stashPop(repoId, 0); actions.stashDrop(repoId, 0);
 actions.tagCreate(ids, oid); actions.tagDelete(ids, "v1.0");
 actions.deleteBranch(ids, name); actions.renameBranch(repoId, name); actions.checkoutRemote(repoId, "origin/x");
