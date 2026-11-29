@@ -7,6 +7,7 @@ import { For, type JSX, Show, createSignal } from "solid-js";
 import { pickFolder } from "../../api/dialog";
 import { AppLogo, Button, Icon, type IconName, Kbd, Spinner, WindowControls, dragRegion } from "../../components/ui";
 import { cloneRepository } from "../../state/actions";
+import { projectBusy } from "../../state/busy";
 import { addProject } from "../../state/workspace";
 import "./welcome.css";
 
@@ -70,6 +71,13 @@ export function Welcome(): JSX.Element {
             <button type="button" class="dg-welcome-link" disabled={busy()} onClick={() => void cloneRepository()}>
               Clone repository…
             </button>
+            <Show when={projectBusy()}>
+              {(work) => (
+                <p class="dg-welcome-status" role="status">
+                  {work().label}
+                </p>
+              )}
+            </Show>
             <Show when={error()}>
               {(msg) => (
                 <p class="dg-welcome-error" role="alert">

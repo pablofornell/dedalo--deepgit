@@ -1,22 +1,24 @@
 /** Sidebar island (DESIGN.md 5.3): project header and card, repository tree with branches, tags, stashes and submodules. */
 import { type JSX, Show, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 import {
-  AheadBehind, EmptyState, Icon, IconButton, RepoIcon, Tree, createExpanded, initials, openContextMenu, openMenu, plural,
+  AheadBehind, Button, EmptyState, Icon, IconButton, RepoIcon, Spinner, Tree, createExpanded, initials, openContextMenu, openMenu, plural, toast,
   type IconName, type MenuItem, type TreeRowInfo,
 } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { formatDate, fullDate } from "../../state/dates";
 import { setSidebarVisible } from "../../state/layout";
+import { projectBusy } from "../../state/busy";
 import { loadPersisted, savePersisted } from "../../state/persist";
 import { repoRefs } from "../../state/refs";
 import { changesRepoForNode } from "../../state/changesScope";
 import { fileFor, mainTab, selectFile, setChangesRepoId, jumpToCommit, setDetailsTab, setSelectedCommit } from "../../state/selection";
 import {
-  repoById, activeProject, addProject, focusedRepoIdSignal, isRepoFilterActive, projectRepos, rescanProject, selectAllRepos, selectOnlyRepo, selectedRepoIds,
+  repoById, activeProject, addProject, focusedRepoIdSignal, isRepoFilterActive, projectRepos, rescanProjectNotify, selectAllRepos, selectOnlyRepo, selectedRepoIds,
   setFocusedRepoId, setSelectedRepoIds, summary, toggleRepo,
 } from "../../state/workspace";
 import { collapsedFor, collapsedKey, noCollapsed, pruneCollapsed, type CollapsedState } from "./collapsed";
 import { restoreSidebarState, sidebarStateKey } from "./projectState";
+import { shouldRevealFocus } from "./revealFocus";
 import { allHidden, toggleFolder, showOnly } from "./folders";
 import { nodeMenu } from "./menus";
 import { ProjectNameEditor } from "./ProjectNameEditor";
@@ -24,6 +26,7 @@ import { renamingAfterSwitch } from "./rename";
 import { findMatch } from "./repoFilter";
 import { ancestorIds, buildTree, expandableIds, filterTree, folderIds, ids, repoDot, stateLabel, worstDot, type SidebarNode } from "./nodes";
 import { cssPx } from "../../state/metrics";
+import * as api from "../../api/tauri";
 import "./sidebar.css";
 
 
@@ -123,13 +126,25 @@ export function Sidebar(): JSX.Element {
     if (stateOf !== null) savePersisted(sidebarStateKey(stateOf), state);
   });
 
+  /** The repo the sidebar focused itself, until the effect below has seen it (see `shouldRevealFocus`). */
+  let focusFromTree: string | null = null;
+  /** Focuses a repo because of a click in this tree; the flag does not outlive the click. */
+  const focusRepoFromTree = (repoId: string) => {
+    focusFromTree = repoId;
+    queueMicrotask(() => (focusFromTree = null));
+    setFocusedRepoId(repoId);
+  };
+
   // The focused repo (set from the log, the status bar...) is the selected row. A project switch brings back the repo
   // focused there and the row saved with it: that is not a pick, so it selects and opens nothing.
   createEffect(
     on([focusedRepoIdSignal, () => activeProject()?.id] as const, ([id, projectId], prev) => {
+      // a focus the sidebar moved itself (a click on a folder row) is not a pick from elsewhere: no reveal, or it would
+      // open the folder that was just clicked
+      const own = id !== null && focusFromTree === id;
+      focusFromTree = null;
       if (!id || single() || !prev || prev[1] !== projectId) return;
-      const cur = selected();
-      if (!cur || !cur.includes(id)) {
+      if (shouldRevealFocus(selected(), id, own)) {
         setSelected(ids.repo(id));
         reveal(id);
       }
@@ -233,7 +248,7 @@ export function Sidebar(): JSX.Element {
       // the focused repo must stay visible: move it to the first repo of the folder when it is outside
       if (!focused || !n.repoIds.includes(focused)) {
         const first = projectRepos().find((r) => n.repoIds.includes(r.id));
-        if (first) setFocusedRepoId(first.id);
+        if (first) focusRepoFromTree(first.id);
       }
     } else if (n.kind === "branch") jumpToCommit({ repoId: n.repoId, oid: n.branch.oid });
     else if (n.kind === "remoteBranch") jumpToCommit({ repoId: n.repoId, oid: n.remote.oid });
@@ -255,7 +270,7 @@ export function Sidebar(): JSX.Element {
       case "folder":
         if (folderScope && folderScope.id === n.id && Date.now() - folderScope.at < DOUBLE_CLICK_MS) {
           setSelectedRepoIds(folderScope.repoIds);
-          if (folderScope.focused) setFocusedRepoId(folderScope.focused);
+          if (folderScope.focused) focusRepoFromTree(folderScope.focused);
           folderScope = null;
         }
         if (!q()) setFoldersOpen([n.id], collapsed().has(n.id));
@@ -341,7 +356,7 @@ export function Sidebar(): JSX.Element {
     if (!p) return [];
     return [
       { label: "Rename project…", icon: "rename", shortcut: "F2", onSelect: startRename },
-      { label: "Rescan project", icon: "refresh", onSelect: () => void rescanProject(p.id) },
+      { label: "Rescan project", icon: "refresh", onSelect: () => void rescanProjectNotify(p.id) },
     ];
   };
 
@@ -352,7 +367,7 @@ export function Sidebar(): JSX.Element {
       { label: "Collapse all", icon: "collapse", onSelect: () => { ex.clear(); setFoldersOpen(allFolderIds(), false); } },
       { label: "Show all repositories in the log", icon: "eye", disabled: !isRepoFilterActive(), onSelect: selectAllRepos },
       { separator: true },
-      { label: "Rescan project", icon: "refresh", disabled: !p, onSelect: () => p && void rescanProject(p.id) },
+      { label: "Rescan project", icon: "refresh", disabled: !p, onSelect: () => p && void rescanProjectNotify(p.id) },
       { separator: true },
       { label: "Hide sidebar", shortcut: "Alt+1", onSelect: () => setSidebarVisible(false) },
     ];
@@ -490,6 +505,21 @@ export function Sidebar(): JSX.Element {
 
   const project = () => activeProject();
 
+  /**
+   * The project folder holds no repository (its `.git` was removed): the same "Initialize a Git repository?" flow as
+   * adding a folder without one. `addProject` scans the folder again first, so a folder that is a repository again
+   * is simply taken in.
+   */
+  const initializeHere = async () => {
+    const p = project();
+    if (!p) return;
+    try {
+      await addProject(p.path);
+    } catch (e) {
+      toast({ kind: "error", title: api.toApiError(e).message || `Could not open ${p.name}`, body: api.toApiError(e).detail });
+    }
+  };
+
 
   return (
     <div class="dg-sidebar" ref={root}>
@@ -543,7 +573,7 @@ export function Sidebar(): JSX.Element {
         )}
       </Show>
 
-      <Show when={!single()}>
+      <Show when={projectRepos().length > 1}>
         <div class="dg-sidebar-section">
           <span>Repositories</span>
           <Show when={isRepoFilterActive()}>
@@ -584,11 +614,31 @@ export function Sidebar(): JSX.Element {
           ariaLabel="Repositories and branches"
           renderNode={renderNode}
         />
-        <Show when={projectRepos().length === 0}>
-          <EmptyState icon="repo" title="No repositories">This project has no Git repositories. Rescan it from the menu above.</EmptyState>
+        <Show when={project() && projectRepos().length === 0}>
+          <EmptyState
+            icon="repo"
+            title="Not a Git repository"
+            actions={
+              <>
+                <Button variant="primary" onClick={() => void initializeHere()}>Initialize repository…</Button>
+                <Button onClick={() => void rescanProjectNotify(project()!.id)}>Rescan</Button>
+              </>
+            }
+          >
+            This folder has no Git repository (its .git folder may have been removed). Initialize one, or rescan once it is back.
+          </EmptyState>
         </Show>
         <Show when={q() && roots().length === 0 && projectRepos().length > 0}>
           <div class="dg-sidebar-nomatch">Nothing matches “{query()}”.</div>
+        </Show>
+        {/* project opening, switching or rescanning (after a short delay): a status line over the bottom edge, no layout shift */}
+        <Show when={projectBusy()}>
+          {(busy) => (
+            <div class="dg-sidebar-busy" role="status">
+              <Spinner size={14} />
+              <span class="dg-sidebar-busy-text">{busy().label}</span>
+            </div>
+          )}
         </Show>
       </div>
     </div>

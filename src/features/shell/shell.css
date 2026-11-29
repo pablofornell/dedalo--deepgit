@@ -6,7 +6,14 @@
   color: var(--dg-toolbar-fg); min-width: 0;
 }
 .dg-shell-statusbar { background: linear-gradient(90deg, var(--dg-statusbar-tint) 0%, var(--dg-statusbar-bg) 55%); color: var(--dg-statusbar-fg); min-width: 0; }
-.dg-shell-main { display: flex; min-height: 0; min-width: 0; }
+.dg-shell-main { display: flex; min-height: 0; min-width: 0; position: relative; }
+
+/* ---- project busy bar: indeterminate, over the top edge of the main area (no layout shift, no clicks taken) */
+.dg-shell-busy { position: absolute; top: 0; left: 0; right: 0; height: calc(3 * var(--dg-u)); overflow: hidden; z-index: 6; pointer-events: none; background: var(--dg-progress-track); }
+.dg-shell-busy i { position: absolute; top: 0; bottom: 0; left: -35%; width: 35%; border-radius: calc(2 * var(--dg-u)); background: linear-gradient(90deg, var(--dg-progress-fg), var(--dg-progress-fg-end)); animation: dg-shell-busy var(--dg-dur-progress-loop) var(--dg-ease-in-out) infinite; }
+@keyframes dg-shell-busy { from { left: -35%; } to { left: 100%; } }
+/* reduced motion: a still bar, no sweep */
+@media (prefers-reduced-motion: reduce) { .dg-shell-busy i { animation: none; left: 0; width: 100%; opacity: 0.6; } }
 
 /* ---- tool stripe */
 .dg-shell-stripe { width: var(--dg-stripe-width); flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px 0 6px; background: var(--dg-stripe-bg); }

@@ -116,3 +116,36 @@ fn not_found_reason_agrees_with_what_a_scan_finds() {
         None
     );
 }
+
+#[test]
+fn a_scan_follows_a_removed_or_restored_git_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+    init_at(r);
+    std::fs::create_dir_all(r.join("api")).unwrap();
+    init_at(&r.join("api"));
+    let rels = |found: Vec<std::path::PathBuf>| -> Vec<String> {
+        found
+            .iter()
+            .map(|p| slashed(&p.strip_prefix(r).unwrap().to_string_lossy()))
+            .collect()
+    };
+    assert_eq!(rels(discover::find_repos(r, 4)), vec!["", "api"]);
+
+    // the root loses its `.git`: the nested repo stays, the root is not a repo any more
+    std::fs::remove_dir_all(r.join(".git")).unwrap();
+    assert_eq!(rels(discover::find_repos(r, 4)), vec!["api"]);
+    assert!(!discover::is_repo(r));
+
+    // the last repo goes too: the folder holds no repository, and make_project says so
+    std::fs::remove_dir_all(r.join("api").join(".git")).unwrap();
+    assert!(discover::find_repos(r, 4).is_empty());
+    assert!(discover::make_project(r).repos.is_empty());
+
+    // `git init` again: the same folder is found, with the same id as before
+    let before = discover::repo_id(r);
+    init_at(r);
+    let project = discover::make_project(r);
+    assert_eq!(project.repos.len(), 1);
+    assert_eq!(project.repos[0].id, before);
+}

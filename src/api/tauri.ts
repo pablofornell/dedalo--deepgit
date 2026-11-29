@@ -74,7 +74,8 @@ export const projectInitInfo = (path: string) => invoke<InitInfo>("project_init_
 export const projectInit = (path: string, branch: string) => invoke<Project>("project_init", { path, branch });
 export const projectRemove = (projectId: string) => invoke<void>("project_remove", { projectId });
 export const projectRescan = (projectId: string) => invoke<Project>("project_rescan", { projectId });
-export const projectSetActive = (projectId: string) => invoke<void>("project_set_active", { projectId });
+/** Makes a project active. Resolves to the project as it is now: repos that are no longer repositories are dropped, and a project with none is scanned again. */
+export const projectSetActive = (projectId: string) => invoke<Project>("project_set_active", { projectId });
 /** Renames a project (trimmed; refused: empty, over 80 characters, control characters, another project's name). The id stays. */
 export const projectRename = (projectId: string, name: string) => invoke<Project>("project_rename", { projectId, name });
 export const repoSummaries = (repoIds: string[]) => invoke<RepoSummary[]>("repo_summaries", { repoIds });

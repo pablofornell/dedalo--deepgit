@@ -14,6 +14,7 @@ import * as api from "../api/tauri";
 import { validateProjectName } from "../api/projectName";
 import { ERR_NO_REPOSITORY, type CloneResult, type Project, type RepoInfo, type RepoSummary } from "../api/types";
 import { clearProjectAlerts } from "./alerts";
+import { withProjectBusy } from "./busy";
 import { dirtyCount } from "./changesScope";
 import { createBatchRefresher } from "./coalesce";
 import { subscribeRepoChanged } from "./events";
@@ -64,8 +65,11 @@ export async function loadWorkspace(): Promise<void> {
     setWorkspace({ projects: ws.projects, activeProjectId: ws.activeProjectId ?? ws.projects[0]?.id ?? null, loaded: true });
     projectSwitched();
   });
-  await refreshSummaries();
+  await withProjectBusy(loadingLabel(activeProject()?.name), () => refreshSummaries());
 }
+
+/** Text of the busy indicator while a project loads. */
+const loadingLabel = (name: string | undefined): string => (name ? `Loading ${name}…` : "Loading project…");
 
 /**
  * Opens the folder picker (or uses `path`) and adds the folder as a project. Resolves to the project, or null when cancelled.
@@ -78,7 +82,7 @@ export async function addProject(path?: string): Promise<Project | null> {
   let project: Project;
   let initialized: { folder: string; branch: string } | null = null;
   try {
-    project = await api.projectAdd(chosen);
+    project = await withProjectBusy("Scanning the folder for repositories…", () => api.projectAdd(chosen));
   } catch (e) {
     if (api.toApiError(e).code !== ERR_NO_REPOSITORY) throw e;
     const info = await api.projectInitInfo(chosen);
@@ -101,14 +105,22 @@ export async function addProject(path?: string): Promise<Project | null> {
   return project;
 }
 
+/**
+ * Makes a project the active one. The backend answers with the project as it is now (repos that stopped being repositories
+ * are gone, a folder that became a repository again is found) and the store takes that. The busy indicator shows while it
+ * works (`withProjectBusy`). A project with no repository left opens with an empty list; the sidebar offers `git init`.
+ */
 export async function setActiveProject(projectId: string): Promise<void> {
-  await api.projectSetActive(projectId);
-  // one step: the sidebar sees the new project together with its restored focus, not the old project's focused repo
-  batch(() => {
-    setWorkspace("activeProjectId", projectId);
-    projectSwitched();
+  await withProjectBusy(loadingLabel(workspace.projects.find((p) => p.id === projectId)?.name), async () => {
+    const fresh = await api.projectSetActive(projectId);
+    // one step: the sidebar sees the new project together with its restored focus, not the old project's focused repo
+    batch(() => {
+      if (fresh) setWorkspace("projects", (p) => p.id === projectId, reconcile(fresh));
+      setWorkspace("activeProjectId", projectId);
+      projectSwitched();
+    });
+    await refreshSummaries();
   });
-  await refreshSummaries();
 }
 
 /**
@@ -133,24 +145,62 @@ export async function removeProject(projectId: string): Promise<void> {
     if (wasActive) projectSwitched();
     else restoreRepoFilter();
   });
-  if (wasActive && next) {
-    // The backend saved its own successor (file order); tell it the sorted one. When this fails the project is removed
-    // all the same and the UI is right, so the failure is not reported as a failed removal.
-    try {
-      await api.projectSetActive(next.id);
-    } catch {
-      /* the next start picks the first project instead */
+  await withProjectBusy(loadingLabel(wasActive ? next?.name : undefined), async () => {
+    if (wasActive && next) {
+      // The backend saved its own successor (file order); tell it the sorted one. When this fails the project is removed
+      // all the same and the UI is right, so the failure is not reported as a failed removal.
+      try {
+        const fresh = await api.projectSetActive(next.id);
+        if (fresh) {
+          batch(() => {
+            setWorkspace("projects", (p) => p.id === next.id, reconcile(fresh));
+            restoreRepoFilter();
+          });
+        }
+      } catch {
+        /* the next start picks the first project instead */
+      }
     }
-  }
-  await refreshSummaries();
+    await refreshSummaries();
+  });
 }
 
-/** Re-discovers the repos of a project. */
-export async function rescanProject(projectId: string): Promise<void> {
-  const project = await api.projectRescan(projectId);
-  setWorkspace("projects", (p) => p.id === projectId, reconcile(project));
-  restoreRepoFilter();
-  await refreshSummaries();
+/**
+ * Re-discovers the repos of a project: a repo whose `.git` was removed leaves the list, a folder that is a repository again
+ * joins it. Resolves to the project as it is now (`repos` is empty when the folder holds no repository any more); rejects
+ * when the project folder no longer exists. The busy indicator shows while it scans.
+ */
+export async function rescanProject(projectId: string): Promise<Project> {
+  const name = workspace.projects.find((p) => p.id === projectId)?.name;
+  return withProjectBusy(name ? `Rescanning ${name}…` : "Rescanning project…", async () => {
+    const project = await api.projectRescan(projectId);
+    batch(() => {
+      setWorkspace("projects", (p) => p.id === projectId, reconcile(project));
+      restoreRepoFilter();
+    });
+    await refreshSummaries();
+    return project;
+  });
+}
+
+/**
+ * `rescanProject` with a toast for the result, for every "Rescan project" entry (switcher, sidebar, palette). Never rejects.
+ * A folder that holds no repository any more is a warning that points at the sidebar, where `git init` is offered.
+ */
+export async function rescanProjectNotify(projectId: string): Promise<void> {
+  const name = workspace.projects.find((p) => p.id === projectId)?.name ?? "the project";
+  // loaded here: the toast module pulls in the UI components, which state modules (and their tests) do not need
+  const { toast } = await import("../components/ui/Toast");
+  try {
+    const project = await rescanProject(projectId);
+    if (project.repos.length === 0) {
+      toast({ kind: "warning", title: `No Git repository found in ${project.name}`, body: "The folder is not a repository any more (its .git folder may have been removed). Initialize one from the sidebar.", projectId });
+    } else {
+      toast({ kind: "success", title: `Rescanned ${project.name}`, body: `${project.repos.length} ${project.repos.length === 1 ? "repository" : "repositories"} found.` });
+    }
+  } catch (e) {
+    toast({ kind: "error", title: api.toApiError(e).message || `Could not rescan ${name}`, projectId });
+  }
 }
 
 /**

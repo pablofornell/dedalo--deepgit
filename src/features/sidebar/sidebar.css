@@ -61,6 +61,15 @@
 .dg-sidebar-more:hover { text-decoration: underline; }
 .dg-sidebar-loading { color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium); }
 .dg-sidebar-match { background: transparent; color: var(--dg-match-fg); font-weight: var(--dg-weight-semibold); }
+/* project opening / switching / rescanning: a status line over the bottom edge of the tree (nothing moves, clicks pass through) */
+.dg-sidebar-busy {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; gap: var(--dg-space-3); pointer-events: none;
+  padding: var(--dg-space-3) var(--dg-space-5); background: var(--dg-island-bg); border-top: 1px solid var(--dg-separator);
+  color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium);
+}
+.dg-sidebar-busy .dg-spinner { flex: none; color: var(--dg-accent); }
+.dg-sidebar-busy-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .dg-sidebar-busy .dg-spinner { animation: none; } }
 .dg-sidebar-nomatch { padding: var(--dg-space-5) var(--dg-space-6); color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium); }
 
 /* ---- speed search */

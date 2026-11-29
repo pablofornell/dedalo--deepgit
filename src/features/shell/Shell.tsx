@@ -18,6 +18,7 @@ import { StatusBar } from "../statusbar/StatusBar";
 import { TitleBar } from "../titlebar/TitleBar";
 import { bottomTool, openBottomTool, sidebarVisible, toggleBottomTool, toggleSidebar, type BottomTool } from "../../state/layout";
 import { changesScopeCount, detailsTab, mainTab, setDetailsTab, setMainTab } from "../../state/selection";
+import { projectBusy } from "../../state/busy";
 import { activeProject, selectedRepos } from "../../state/workspace";
 import { keysFor, formatKeys, register } from "../../state/keymap";
 import { loadPersisted, savePersisted } from "../../state/persist";
@@ -170,7 +171,15 @@ export function Shell(): JSX.Element {
         <TitleBar />
       </header>
 
-      <div class="dg-shell-main">
+      <div class="dg-shell-main" aria-busy={projectBusy() !== null}>
+        {/* A project opens, switches or rescans (after a short delay): a thin bar over the top edge, the UI stays usable. */}
+        <Show when={projectBusy()}>
+          {(busy) => (
+            <div class="dg-shell-busy" role="progressbar" aria-label={busy().label}>
+              <i />
+            </div>
+          )}
+        </Show>
         <nav class="dg-shell-stripe" aria-label="Tool windows">
           <StripeButton icon="project" label="Project" keys={keyOf("tool.sidebar")} active={sidebarVisible()} onClick={toggleSidebar} />
           <StripeButton icon="changes" label="Local changes" keys={keyOf("tool.changes")} active={mainTab() === "changes"} count={changesScopeCount()} onClick={() => setMainTab(mainTab() === "changes" ? "log" : "changes")} />
