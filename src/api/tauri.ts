@@ -164,6 +164,9 @@ export const appendIgnoreBlocks = (repoId: string, target: IgnoreTarget, blocks:
 /** `signOff` adds a `Signed-off-by` trailer (`--signoff`); the backend does not add it twice. */
 export const commit = (repoId: string, message: string, amend = false, signOff = false) =>
   invoke<OpResult>("commit", { repoId, message, amend, signOff });
+/** Commits only `paths` (`git commit --only`): other staged files stay staged. The paths must be known to git (stage a new file first). */
+export const commitPaths = (repoId: string, message: string, paths: string[], signOff = false) =>
+  invoke<OpResult>("commit_paths", { repoId, message, signOff, paths });
 /** A remote branch target + `newBranch` creates a tracking branch. */
 export const checkout = (repoId: string, target: string, newBranch: string | null = null) => invoke<OpResult>("checkout", { repoId, target, newBranch });
 export const branchCreate = (repoId: string, name: string, startPoint: string, checkout: boolean) =>

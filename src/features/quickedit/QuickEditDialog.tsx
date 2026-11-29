@@ -8,6 +8,10 @@
  * Yours / Theirs / both above each hunk, a bar with the number of conflicts left, and "Mark as resolved", which saves
  * the file and stages it only when no marker is left.
  *
+ * The commit bar under the text commits this file alone: a one-line message and "Commit" (Enter) or "Commit & push"
+ * (Ctrl+Enter). It saves the file, stages only it, and runs a path-limited commit (`actions.commitFile`), so other
+ * staged files stay staged. A push goes to the current branch, with no dialog.
+ *
  * The save sends the version that the file had when it was read. If the file changed on disk meanwhile, the user chooses
  * between overwriting it and reloading it. A picture (png, gif, webp...) shows as a picture, any other binary file and a
  * file over 2 MiB show a note: the backend does not send their content.
@@ -21,16 +25,17 @@ import * as api from "../../api/tauri";
 import { toApiError } from "../../api/tauri";
 import type { TextFile } from "../../api/types";
 import { isImagePath } from "../../api/imageFiles";
-import { Button, Dialog, EmptyState, Icon, IconButton, RepoChip, Spinner, fileIconFor, openDialog, plural, splitPath, toast, type DialogComponentProps } from "../../components/ui";
+import { Button, Dialog, EmptyState, Icon, IconButton, RepoChip, Spinner, TextField, fileIconFor, openDialog, plural, splitPath, toast, type DialogComponentProps } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { type QuickEditProps, confirmAction } from "../../state/dialogs";
 import { trackOverlay } from "../../state/keymap";
+import { settings } from "../../state/settings";
 import { projectRepos, repoById, summary } from "../../state/workspace";
 import { conflictCount, goToConflict, setConflictMode } from "./conflictEditor";
 import { createFileState, saveText } from "./editor";
 import { openFind } from "./find/panel";
 import { ImagePreview } from "./ImagePreview";
-import { isStaleVersion, languageLabel, lineEndLabel } from "./model";
+import { commitBlocker, isStaleVersion, languageLabel, lineEndLabel, pushBlocker } from "./model";
 import "./quickedit.css";
 
 type Phase = "loading" | "text" | "image" | "binary" | "tooLarge" | "error";
@@ -81,8 +86,12 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
   const [lineEnd, setLineEnd] = createSignal<"LF" | "CRLF">("LF");
   const [conflicted, setConflicted] = createSignal(false);
   const [conflicts, setConflicts] = createSignal(0);
+  const [message, setMessage] = createSignal("");
+  /** The file had changes in git when it was read (staged, unstaged or untracked). */
+  const [changedInGit, setChangedInGit] = createSignal(false);
   const [initial, setInitial] = createSignal<EditorState | null>(null);
   let view: EditorView | undefined;
+  let messageInput: HTMLInputElement | undefined;
   /** The document as it is on disk. The editor is dirty when its document differs. */
   let saved: Text | undefined;
   /** The version of the file on disk that the editor read or wrote last. */
@@ -145,6 +154,7 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
     } else {
       // a failed status read only means the file is not treated as conflicted
       const wt = await api.workingTree(props.repoId).catch(() => null);
+      setChangedInGit(!!wt && [...wt.staged, ...wt.unstaged, ...wt.conflicted].some((c) => c.path === props.path));
       showText(f, !!wt?.conflicted.some((c) => c.path === props.path));
     }
   };
@@ -157,13 +167,19 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
   /**
    * Writes the text and closes. `overwrite` skips the version check (the user chose it after a changed-on-disk warning).
    * `stage` also stages the file (Mark as resolved); an unchanged file is then only staged.
+   * `commit` saves the text (when it changed), then commits this file alone (and pushes for "push"); see `actions.commitFile`.
    */
-  const save = async (overwrite = false, stage = false): Promise<void> => {
-    if (!view || phase() !== "text" || busy() || (!overwrite && !stage && !dirty())) return;
+  const save = async (overwrite = false, stage = false, commit: "commit" | "push" | null = null): Promise<void> => {
+    if (!view || phase() !== "text" || busy() || (!overwrite && !stage && !commit && !dirty())) return;
     const text = saveText(view.state);
+    const written = view.state.doc;
     setBusy(true);
     try {
-      if (overwrite || dirty()) version = await api.writeTextFile(props.repoId, props.path, text, overwrite ? null : version);
+      if (overwrite || dirty()) {
+        version = await api.writeTextFile(props.repoId, props.path, text, overwrite ? null : version);
+        saved = written;
+        setDirty(!!view && !view.state.doc.eq(written));
+      }
     } catch (e) {
       setBusy(false);
       const message = toApiError(e).message;
@@ -172,9 +188,20 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
         return;
       }
       const choice = await openDialog(ChangedOnDisk, { name: split.name });
-      if (choice === "overwrite") await save(true, stage);
+      if (choice === "overwrite") await save(true, stage, commit);
       else if (choice === "reload") await load(false);
       else view?.focus();
+      return;
+    }
+    if (commit) {
+      const r = await actions.commitFile(props.repoId, props.path, message().trim(), { push: commit === "push", signOff: settings.commitSignOff });
+      if (!r.committed) {
+        // the file is saved, but not committed (the toast says why): stay, so the user can fix it and try again
+        setBusy(false);
+        view?.focus();
+        return;
+      }
+      props.close();
       return;
     }
     if (stage) {
@@ -237,6 +264,9 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
     } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "s") {
       e.preventDefault();
       void save();
+    } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "m" && phase() === "text") {
+      e.preventDefault();
+      messageInput?.focus();
     } else if (e.key === "Tab" && box) {
       // Tab indents inside the editor (`indentWithTab`); outside it, the focus stays in the dialog.
       if ((e.target as Element | null)?.closest(".cm-editor")) return;
@@ -264,6 +294,21 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
     openFind(view, k === "h");
   };
 
+  const branch = () => summary(props.repoId)?.branch;
+  const blocker = (): string | null =>
+    commitBlocker({ message: message(), busy: busy(), dirty: dirty(), changedInGit: changedInGit(), conflicts: conflicts(), repoState: summary(props.repoId)?.state, branch: branch() });
+  const pushWhy = (): string | null => blocker() ?? pushBlocker({ branch: branch() });
+
+  /** Commit (and push). A refusal explains itself in a toast, unless the message is still empty. */
+  const commitNow = (push: boolean): void => {
+    const why = push ? pushWhy() : blocker();
+    if (why) {
+      if (message().trim()) toast({ kind: "info", title: "Cannot commit yet", body: why });
+      return;
+    }
+    void save(false, false, push ? "push" : "commit");
+  };
+
   return (
     <div
       class="dg-scrim dg-qe-scrim"
@@ -285,6 +330,8 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
           </Show>
           <Show when={projectRepos().length > 1 && repo()}>{(r) => <RepoChip name={r().name} />}</Show>
           <span class="dg-grow" />
+          <IconButton icon="search" label="Find" shortcut="Ctrl+F" size="small" disabled={phase() !== "text"} onClick={() => view && openFind(view, false)} />
+          <IconButton icon="replace" label="Find and replace" shortcut="Ctrl+H" size="small" disabled={phase() !== "text"} onClick={() => view && openFind(view, true)} />
           <span class="dg-qe-lang">{phase() === "text" ? languageLabel(props.path) : "Quick editor"}</span>
           <IconButton icon="close" label="Close" onClick={() => void requestClose()} />
         </header>
@@ -365,6 +412,37 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
             </Match>
           </Switch>
         </div>
+
+        <Show when={phase() === "text"}>
+          <div class="dg-qe-commit" role="group" aria-label="Commit this file">
+            <span class="dg-qe-commit-branch" title={branch() === null ? "HEAD is detached" : `Commits and pushes go to ${branch() ?? "the current branch"}`}>
+              <Icon name="branch" size={14} />
+              <span class="dg-qe-commit-branch-name">{branch() === null ? "detached HEAD" : (branch() ?? "")}</span>
+            </span>
+            <TextField
+              class="dg-qe-commit-field"
+              size="filter"
+              value={message()}
+              onInput={setMessage}
+              inputRef={(el) => (messageInput = el)}
+              placeholder="Commit message for this file"
+              aria-label="Commit message"
+              spellcheck={true}
+              disabled={busy()}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                commitNow(e.ctrlKey || e.metaKey);
+              }}
+            />
+            <Button size="small" disabled={blocker() !== null} title={blocker() ?? "Save, stage and commit only this file"} shortcut="Enter" onClick={() => commitNow(false)}>
+              Commit
+            </Button>
+            <Button size="small" disabled={pushWhy() !== null} title={pushWhy() ?? "Commit this file, then push the branch"} shortcut="Ctrl+Enter" onClick={() => commitNow(true)}>
+              Commit &amp; push
+            </Button>
+          </div>
+        </Show>
 
         <footer class="dg-qe-foot">
           <span class="dg-qe-meta">

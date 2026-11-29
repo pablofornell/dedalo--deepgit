@@ -211,13 +211,15 @@ The dialog `quickEdit` (`features/quickedit/`) edits one working tree file. It i
 
 | File | What it does |
 |---|---|
-| `QuickEditDialog.tsx` | The window: header (path, dirty dot, language), body (editor, picture, or a note), footer (cursor, line ends, Cancel / Save). `Ctrl+S` saves and closes, `Esc` closes (asks first when the text changed). |
-| `editor.ts` | CodeMirror state: line numbers, history, find and replace (`find/`), the syntax colours of the diff viewer (`syntaxPlugin`). `saveText` returns the text with its own line breaks. |
+| `QuickEditDialog.tsx` | The window: header (path, dirty dot, Find and Replace buttons, language), body (editor, picture, or a note), commit bar, footer (cursor, line ends, Cancel / Save). `Ctrl+S` saves and closes, `Esc` closes (asks first when the text changed; an open find widget takes the first `Esc`). `Ctrl+F` / `Ctrl+H` open find / replace from anywhere in the dialog, `Ctrl+M` focuses the commit message. |
+| `editor.ts` | CodeMirror state: line numbers, history, find and replace (`find/`: match case, whole word, regex, match count, replace / replace all), the syntax colours of the diff viewer (`syntaxPlugin`). Every file is coloured: `editorLanguageFor(path)` is the language of its name, or the generic scanner (strings, numbers, `#` `//` `;` comments). `saveText` returns the text with its own line breaks. |
 | `lineEnds.ts` | Keeps CRLF files CRLF when text is typed or pasted. |
 | `ImagePreview.tsx` | A picture (png, gif, webp, ...) shows as a picture from `file_images` with `{ kind: "unstaged" }` (working tree side). |
-| `model.ts` | Pure helpers: line separator, the changed-on-disk message, the language label. |
+| `model.ts` | Pure helpers: line separator, the changed-on-disk message, the language label, `commitBlocker` / `pushBlocker` (why the commit bar is disabled). |
 
-- Backend: `read_text_file` and `write_text_file` only. A save sends the version that was read; a changed file asks Reload or Overwrite. `write_text_file` emits `repo-changed`, so the changes list and the diff refresh by themselves.
+- Syntax colours: `features/diff/syntax.ts` (hand-written, no dependency, one line at a time) gives the same eight token kinds (`kw str num com fn type field meta`) that the views map to the `--dg-editor-*` tokens, so every language follows the dark and the light theme. Languages: Rust, TS/JS, JSON(C), TOML, YAML, Markdown, CSS/SCSS/Less, SQL, Python, Go, Java, Kotlin, shell, C, C++, C#, Groovy/Gradle, Ruby, PHP, Swift, Lua, PowerShell, batch, Dockerfile, Makefile, HCL, `.properties`, INI/conf, `.env`, XML, HTML and friends. Files are matched by extension and by name (`Dockerfile`, `Makefile`, `.env.local`, `.bashrc`...). Add a language: an `EXT` / `NAMES` entry, a `Spec` (or a small scanner), a label in `model.ts`, a test.
+- Commit bar (above the footer): one-line message, `Commit` (Enter) and `Commit & push` (Ctrl+Enter). It saves the text, stages only this file and runs `actions.commitFile` (`api.commitPaths` = `git commit --only -- <path>`), so other staged files stay staged. The push goes to the current branch with no dialog (`-u` when it has no upstream). Disabled with a reason in the tooltip: empty message, nothing to commit, conflict markers left, a merge / rebase in progress (git refuses a partial commit), detached HEAD (push only).
+- Backend: `read_text_file`, `write_text_file` and `commit_paths`. A save sends the version that was read; a changed file asks Reload or Overwrite. `write_text_file` emits `repo-changed`, so the changes list and the diff refresh by themselves.
 - A binary file (not a picture) and a file over 2 MiB show a note: the backend sends no content for them. An SVG is text: it opens in the editor (the diff viewer has the picture / text switch).
 
 ## UI components (`src/components/ui`, `import { ... } from "../../components/ui"`)

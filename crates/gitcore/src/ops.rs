@@ -526,6 +526,33 @@ pub fn commit(
     op(git, repo, &args, Some(message.as_bytes()), false)
 }
 
+/// `git commit --only -F - -- <paths>`: commits the current content of `paths` and nothing else. Other
+/// files that are staged stay staged for a later commit. The paths must be known to git (tracked, or
+/// already added), and git refuses a path-limited commit while a merge, rebase or cherry-pick is in
+/// progress; the error carries git's message. `sign_off` works as in [`commit`].
+pub fn commit_paths(
+    git: &Git,
+    repo: &RepoInfo,
+    message: &str,
+    sign_off: bool,
+    paths: &[String],
+) -> Result<OpResult, GitError> {
+    if paths.is_empty() {
+        return Err(GitError::Invalid("no files to commit".into()));
+    }
+    for p in paths {
+        check_rel(p)?;
+    }
+    let sign_off = sign_off && !has_own_signoff(git, repo, message);
+    let mut head = vec!["commit", "--only"];
+    if sign_off {
+        head.push("--signoff");
+    }
+    head.extend(["-F", "-"]);
+    let args = with_paths(&head, paths);
+    op(git, repo, &args, Some(message.as_bytes()), false)
+}
+
 /// True when a line of `message` is exactly the sign-off git would add (`Signed-off-by: <committer
 /// name> <email>`). False when the committer identity cannot be read: git then decides.
 fn has_own_signoff(git: &Git, repo: &RepoInfo, message: &str) -> bool {

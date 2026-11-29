@@ -122,6 +122,7 @@ pub fn run() {
             commands::append_ignore_rules,
             commands::append_ignore_blocks,
             commands::commit,
+            commands::commit_paths,
             commands::checkout,
             commands::branch_create,
             commands::branch_delete,

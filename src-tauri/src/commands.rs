@@ -494,6 +494,22 @@ pub async fn commit(
     .await
 }
 
+/// Commits only `paths` (`git commit --only`): other staged files stay staged.
+#[tauri::command]
+pub async fn commit_paths(
+    app: AppHandle,
+    state: St<'_>,
+    repo_id: String,
+    message: String,
+    sign_off: bool,
+    paths: Vec<String>,
+) -> Res<OpResult> {
+    write(&app, &state, &repo_id, move |g, r| {
+        ops::commit_paths(g, r, &message, sign_off, &paths)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn checkout(
     app: AppHandle,
