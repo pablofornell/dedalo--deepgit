@@ -30,9 +30,20 @@ export function typedPathOption(files: readonly string[], query: string): string
 
 /** The second note of a row: what the commit did to the file's name, or the name the file had then. Null when the name did not change. */
 export function pathNote(entry: FileHistoryEntry, currentPath: string): string | null {
-  if (entry.oldPath) return `renamed from ${entry.oldPath}`;
+  if (entry.oldPath) return originNote(entry);
   if (entry.path !== currentPath) return `as ${entry.path}`;
   return null;
+}
+
+/** "renamed from x" or "copied from x" for the commit that made the file (null when it has no old path). */
+export function originNote(entry: FileHistoryEntry): string | null {
+  if (!entry.oldPath) return null;
+  return `${entry.status === "copied" ? "copied" : "renamed"} from ${entry.oldPath}`;
+}
+
+/** The old path to give the diff: a copy is shown as an added file, a rename as old to new. */
+export function diffOldPath(entry: FileHistoryEntry): string | undefined {
+  return entry.status === "copied" ? undefined : (entry.oldPath ?? undefined);
 }
 
 /** "12 commits", or "200+ commits" while older ones are not loaded yet. */

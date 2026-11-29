@@ -2,7 +2,6 @@
 
 use std::path::Path;
 
-use crate::diff::parse_name_status;
 use crate::error::GitError;
 use crate::model::*;
 use crate::ops::check_rel;
@@ -21,10 +20,17 @@ const HEADER_FIELDS: usize = 5;
 /// The commits of the current branch (HEAD) that touched `path`, newest first, following renames
 /// back to where the file was first added. `skip` / `limit` page the list (`limit` 0 means
 /// `DEFAULT_PAGE`, capped at `MAX_PAGE`); `has_more` tells when older commits are left. A path
-/// that git does not know has no entries. Each entry carries the path the file had in that commit.
+/// that is unknown has no entries. Each entry carries the path the file had in that commit.
 ///
-/// A merge commit that git keeps in the list (both parents differ) has no name-status of its own:
-/// it is shown as a modification of the path the file had at that point.
+/// `--skip` cannot page a `--follow` walk (it counts the commits walked, not the ones listed, so
+/// pages overlap), and resuming from the last commit's parent would lose a side branch that was
+/// merged in. So every call walks from HEAD with `--max-count = skip + limit + 1` and drops the
+/// first `skip` entries: exact, and the cost grows with the depth of the page.
+///
+/// Merge commits are listed (`--diff-merges=dense-combined`) only when they changed the file
+/// beyond what their parents had, for example a conflict resolution; their diff is against the
+/// first parent. A merge that took the file unchanged from one parent is left out, as `git log`
+/// does.
 pub fn file_history(
     git: &Git,
     repo: &RepoInfo,
@@ -55,32 +61,50 @@ pub fn file_history(
 
     let limit = if limit == 0 { DEFAULT_PAGE } else { limit }.min(MAX_PAGE);
     // One more than asked: its presence is the `has_more` flag.
-    let count_arg = format!("--max-count={}", limit + 1);
-    let skip_arg = format!("--skip={skip}");
-    let args = [
-        "--literal-pathspecs",
-        "log",
-        "--follow",
-        "-z",
-        "-M",
-        "--name-status",
-        "--no-color",
-        "--no-ext-diff",
-        &count_arg,
-        &skip_arg,
-        FORMAT,
-        "HEAD",
-        "--",
-        path,
-    ];
-    let out = git.run(root, Some(&repo.id), &args, false)?;
-    let mut entries = parse_history(&out.stdout, path)?;
-    let has_more = entries.len() > limit as usize;
-    entries.truncate(limit as usize);
+    let want = skip as usize + limit as usize + 1;
+    // `--max-count` counts the commits git lists, and git also lists a few merges that have no
+    // change of this file to show (they are not entries). Ask for more until `want` entries are
+    // in, or the walk is over.
+    let mut count = want;
+    let mut all;
+    loop {
+        let count_arg = format!("--max-count={count}");
+        let args = [
+            "--literal-pathspecs",
+            "log",
+            "--follow",
+            "-z",
+            "-M",
+            "--name-status",
+            "--no-color",
+            "--no-ext-diff",
+            "--diff-merges=dense-combined",
+            &count_arg,
+            FORMAT,
+            "HEAD",
+            "--",
+            path,
+        ];
+        let out = git.run(root, Some(&repo.id), &args, false)?;
+        let listed;
+        (all, listed) = parse_history(&out.stdout);
+        if all.len() >= want || listed < count {
+            break;
+        }
+        count = count.saturating_mul(2);
+    }
+    let has_more = all.len() > skip as usize + limit as usize;
+    let entries: Vec<FileHistoryEntry> = all
+        .into_iter()
+        .skip(skip as usize)
+        .take(limit as usize)
+        .collect();
     Ok(FileHistory { entries, has_more })
 }
 
-fn parse_history(text: &str, requested: &str) -> Result<Vec<FileHistoryEntry>, GitError> {
+/// The entries of the output and how many commits it lists (more than the entries when git lists a
+/// merge with no change of the file to show).
+fn parse_history(text: &str) -> (Vec<FileHistoryEntry>, usize) {
     // Group the NUL tokens by record: a token that starts with SOH and an oid opens one.
     let tokens: Vec<&str> = text.split('\0').collect();
     let starts: Vec<usize> = tokens
@@ -89,28 +113,41 @@ fn parse_history(text: &str, requested: &str) -> Result<Vec<FileHistoryEntry>, G
         .filter(|(_, t)| t.strip_prefix('\u{1}').is_some_and(is_oid))
         .map(|(i, _)| i)
         .collect();
+    let listed = starts.len();
     let mut entries = Vec::with_capacity(starts.len());
-    // The path the file has at the point of the list we are at: renames move it backwards.
-    let mut current = requested.to_string();
     for (n, &start) in starts.iter().enumerate() {
         let end = starts.get(n + 1).copied().unwrap_or(tokens.len());
         let record = &tokens[start..end];
         if record.len() < HEADER_FIELDS {
             continue;
         }
-        let oid = record[0].trim_start_matches('\u{1}').to_string();
-        // What follows the subject is "\n<code>", the path and, for a rename, the new path.
-        let rest = record[HEADER_FIELDS..].join("\0");
-        let change = parse_name_status(rest.trim_start_matches('\n'))?
-            .into_iter()
-            .next();
-        let (status, path, old_path) = match change {
-            Some(c) => (c.status, c.path, c.old_path),
-            None => (FileStatus::Modified, current.clone(), None),
+        // After the subject: the status code ("\nM", or "MM" for a merge) and the paths. Empty tokens
+        // before the code are separators.
+        let mut rest = record[HEADER_FIELDS..]
+            .iter()
+            .skip_while(|t| t.trim_matches('\n').is_empty());
+        let Some(code) = rest.next().map(|c| c.trim_matches('\n')) else {
+            continue;
         };
-        if let Some(old) = &old_path {
-            current = old.clone();
-        }
+        let paths: Vec<&str> = rest.copied().filter(|p| !p.is_empty()).collect();
+        let Some(last) = paths.last() else { continue };
+        // "R100" is a rename with its similarity; "MM" is the code of a merge.
+        let single = code.chars().skip(1).all(|c| c.is_ascii_digit());
+        let status = match code.chars().next() {
+            Some('A') => FileStatus::Added,
+            Some('D') => FileStatus::Deleted,
+            Some('R') => FileStatus::Renamed,
+            Some('C') => FileStatus::Copied,
+            Some('T') => FileStatus::TypeChanged,
+            _ => FileStatus::Modified,
+        };
+        // A rename or a copy lists the old path, then the new one. A merge's combined code has
+        // one path.
+        let old_path = (single
+            && paths.len() == 2
+            && matches!(status, FileStatus::Renamed | FileStatus::Copied))
+        .then(|| paths[0].to_string());
+        let oid = record[0].trim_start_matches('\u{1}').to_string();
         entries.push(FileHistoryEntry {
             short_oid: oid.chars().take(7).collect(),
             oid,
@@ -119,11 +156,11 @@ fn parse_history(text: &str, requested: &str) -> Result<Vec<FileHistoryEntry>, G
             author_time: record[3].parse().unwrap_or(0),
             subject: record[4].to_string(),
             status,
-            path,
+            path: (*last).to_string(),
             old_path,
         });
     }
-    Ok(entries)
+    (entries, listed)
 }
 
 fn is_oid(t: &str) -> bool {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { FileHistoryEntry } from "../../api/types";
-import { countLabel, filterFiles, pathNote, typedPathOption } from "./model";
+import { countLabel, diffOldPath, filterFiles, originNote, pathNote, typedPathOption } from "./model";
 
 const FILES = ["README.md", "src/app/main.ts", "src/lib/mainframe.ts", "src/lib/util.ts", "docs/readme-extra.md", "src/main.rs"];
 
@@ -48,6 +48,24 @@ describe("pathNote", () => {
   it("names the old path of a rename and the name the file had before it", () => {
     expect(pathNote({ ...base, status: "renamed", oldPath: "src/old.ts" }, "lib/new.ts")).toBe("renamed from src/old.ts");
     expect(pathNote({ ...base, path: "src/old.ts" }, "lib/new.ts")).toBe("as src/old.ts");
+  });
+});
+
+describe("copies", () => {
+  const entry: FileHistoryEntry = {
+    oid: "a".repeat(40), shortOid: "aaaaaaa", authorName: "A", authorEmail: "a@x", authorTime: 0, subject: "s",
+    status: "copied", path: "lib/copy.ts", oldPath: "src/orig.ts",
+  };
+  it("says copied from, and diffs the copy as an added file", () => {
+    expect(pathNote(entry, "lib/copy.ts")).toBe("copied from src/orig.ts");
+    expect(originNote(entry)).toBe("copied from src/orig.ts");
+    expect(diffOldPath(entry)).toBeUndefined();
+  });
+  it("keeps the old path of a rename for the diff", () => {
+    const renamed = { ...entry, status: "renamed" as const };
+    expect(originNote(renamed)).toBe("renamed from src/orig.ts");
+    expect(diffOldPath(renamed)).toBe("src/orig.ts");
+    expect(originNote({ ...entry, oldPath: null })).toBeNull();
   });
 });
 

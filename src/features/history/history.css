@@ -65,6 +65,14 @@
 .dg-hist-row.is-selected .dg-hist-row-meta { color: var(--dg-text-secondary); }
 .dg-hist-note { color: var(--dg-text-secondary); font-style: italic; }
 
+/* a failed request for older commits: one row under the list, with Retry */
+.dg-hist-more-error {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-3); padding: var(--dg-space-3) var(--dg-space-5);
+  border-top: 1px solid var(--dg-banner-error-border); background: var(--dg-banner-error-bg); font-size: var(--dg-font-size-medium);
+}
+.dg-hist-more-error .dg-icon { flex: none; color: var(--dg-text-error); }
+.dg-hist-more-error-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---- the commit above the diff */
 .dg-hist-commit {
   flex: none; display: flex; align-items: center; gap: var(--dg-space-4); padding: var(--dg-space-4) var(--dg-space-5);

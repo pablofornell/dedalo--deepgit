@@ -801,11 +801,11 @@ pub struct FileHistoryEntry {
     /// Unix seconds.
     pub author_time: i64,
     pub subject: String,
-    /// What the commit did to the file: added, modified, deleted, renamed or type changed.
+    /// What the commit did to the file: added, modified, deleted, renamed, copied or type changed.
     pub status: FileStatus,
     /// The path the file has in this commit (the new path of a rename; the removed path of a deletion).
     pub path: String,
-    /// The path before the commit when it renamed the file.
+    /// The path the file came from when the commit renamed or copied it.
     pub old_path: Option<String>,
 }
 

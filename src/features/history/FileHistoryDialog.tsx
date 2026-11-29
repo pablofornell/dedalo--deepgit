@@ -25,7 +25,7 @@ import { cssPx } from "../../state/metrics";
 import { jumpToCommit, setMainTab } from "../../state/selection";
 import { projectRepos, repoById, selectedRepoIds, toggleRepo } from "../../state/workspace";
 import { historyDiff } from "./diffSlot";
-import { countLabel, filterFiles, pathNote, typedPathOption } from "./model";
+import { countLabel, diffOldPath, filterFiles, originNote, pathNote, typedPathOption } from "./model";
 import "./history.css";
 
 type Phase = "idle" | "loading" | "ready" | "error";
@@ -65,6 +65,8 @@ export function FileHistoryDialog(props: FileHistoryProps & DialogComponentProps
   const [entries, setEntries] = createSignal<FileHistoryEntry[]>([]);
   const [hasMore, setHasMore] = createSignal(false);
   const [loadingMore, setLoadingMore] = createSignal(false);
+  /** Why the last "older commits" request failed. While set, scrolling does not ask again: the Retry row does. */
+  const [moreError, setMoreError] = createSignal("");
   const [selected, setSelected] = createSignal(0);
   const [retry, setRetry] = createSignal(0);
 
@@ -115,6 +117,7 @@ export function FileHistoryDialog(props: FileHistoryProps & DialogComponentProps
         setEntries([]);
         setHasMore(false);
         setLoadingMore(false);
+        setMoreError("");
         setSelected(0);
         setError("");
         setPhase(p ? "loading" : "idle");
@@ -143,7 +146,7 @@ export function FileHistoryDialog(props: FileHistoryProps & DialogComponentProps
 
   const loadMore = (): void => {
     const p = path();
-    if (!p || !hasMore() || loadingMore() || phase() !== "ready") return;
+    if (!p || !hasMore() || loadingMore() || moreError() || phase() !== "ready") return;
     const mine = seq;
     setLoadingMore(true);
     api.fileHistory(repoId(), p, entries().length).then(
@@ -157,8 +160,10 @@ export function FileHistoryDialog(props: FileHistoryProps & DialogComponentProps
       },
       (e: unknown) => {
         if (mine !== seq) return;
-        setLoadingMore(false);
-        toast({ kind: "error", title: "Could not load older commits", body: toApiError(e).message, repoId: repoId() });
+        batch(() => {
+          setLoadingMore(false);
+          setMoreError(toApiError(e).message);
+        });
       },
     );
   };
@@ -478,6 +483,23 @@ export function FileHistoryDialog(props: FileHistoryProps & DialogComponentProps
                     renderRow={renderRow}
                     apiRef={(a) => (listApi = a)}
                   />
+                  <Show when={moreError()}>
+                    <div class="dg-hist-more-error" role="alert">
+                      <Icon name="error" size={14} />
+                      <span class="dg-hist-more-error-text dg-selectable" title={moreError()}>
+                        Could not load older commits. {moreError()}
+                      </span>
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          setMoreError("");
+                          loadMore();
+                        }}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  </Show>
                 </Match>
               </Switch>
             </Show>
@@ -516,8 +538,8 @@ export function FileHistoryDialog(props: FileHistoryProps & DialogComponentProps
                           <Avatar name={c().authorName} email={c().authorEmail} size={16} />
                           <span class="dg-hist-commit-author dg-selectable" title={c().authorEmail}>{c().authorName}</span>
                           <span data-tip={fullDate(c().authorTime)}>{formatDate(c().authorTime)}</span>
-                          <Show when={c().oldPath}>
-                            <span class="dg-hist-note dg-selectable">{`renamed from ${c().oldPath}`}</span>
+                          <Show when={originNote(c())}>
+                            {(n) => <span class="dg-hist-note dg-selectable">{n()}</span>}
                           </Show>
                           <span class="dg-hist-position">{`${selected() + 1} of ${countLabel(entries().length, hasMore())}`}</span>
                         </div>
@@ -531,7 +553,7 @@ export function FileHistoryDialog(props: FileHistoryProps & DialogComponentProps
                       <Show when={Diff && spec()} fallback={<EmptyState icon="file" title="No diff viewer">The diff viewer is not available.</EmptyState>}>
                         {(s) => {
                           const View = Diff as NonNullable<typeof Diff>;
-                          return <View repoId={repoId()} spec={s()} path={c().path} oldPath={c().oldPath ?? undefined} />;
+                          return <View repoId={repoId()} spec={s()} path={c().path} oldPath={diffOldPath(c())} />;
                         }}
                       </Show>
                     </div>

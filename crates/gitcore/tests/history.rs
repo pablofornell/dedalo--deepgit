@@ -164,6 +164,86 @@ fn a_subject_with_odd_characters_is_kept() {
     );
 }
 
+/// Every page of `limit` entries, joined: what a user scrolling to the end gets.
+fn all_pages(repo: &TestRepo, path: &str, limit: u32) -> Vec<gitcore::FileHistoryEntry> {
+    let mut out = Vec::new();
+    loop {
+        let page = file_history(&git(), &repo.info, path, out.len() as u32, limit).expect("page");
+        out.extend(page.entries);
+        if !page.has_more {
+            return out;
+        }
+    }
+}
+
+fn subjects(v: &[gitcore::FileHistoryEntry]) -> Vec<&str> {
+    v.iter().map(|e| e.subject.as_str()).collect()
+}
+
+#[test]
+fn pages_do_not_repeat_commits_with_unrelated_commits_and_a_rename_on_the_boundary() {
+    let repo = TestRepo::new();
+    let body = |n: u32| format!("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nversion {n}\n");
+    repo.commit_file("old.txt", &body(0), "add");
+    repo.commit_file("x1.txt", "x\n", "unrelated 1");
+    repo.commit_file("old.txt", &body(1), "edit 1");
+    repo.commit_file("x2.txt", "x\n", "unrelated 2");
+    repo.sh(&["mv", "old.txt", "new.txt"]);
+    repo.sh(&["commit", "-q", "-m", "rename"]);
+    repo.commit_file("x3.txt", "x\n", "unrelated 3");
+    repo.commit_file("new.txt", &body(2), "edit 2");
+    repo.commit_file("new.txt", &body(3), "edit 3");
+    repo.commit_file("x4.txt", "x\n", "unrelated 4");
+
+    let expected = vec!["edit 3", "edit 2", "rename", "edit 1", "add"];
+    for limit in [1, 2, 3, 1000] {
+        let pages = all_pages(&repo, "new.txt", limit);
+        assert_eq!(subjects(&pages), expected, "limit {limit}");
+        // the names follow the rename across the page boundary
+        assert_eq!(pages[2].status, FileStatus::Renamed);
+        assert_eq!(pages[3].path, "old.txt");
+        assert_eq!(pages[4].path, "old.txt");
+    }
+}
+
+#[test]
+fn a_side_branch_merged_in_is_paged_completely_and_a_conflict_resolution_is_listed() {
+    let repo = TestRepo::new();
+    repo.commit_file("f", "a\nb\nc\nd\ne\nf\n", "c0");
+    repo.sh(&["checkout", "-q", "-b", "side"]);
+    repo.commit_file("f", "s1\na\nb\nc\nd\ne\nf\n", "side1");
+    repo.commit_file("f", "s1\na\nb\nc\nd\ne\nf\ns2\n", "side2");
+    repo.sh(&["checkout", "-q", "main"]);
+    repo.commit_file("other", "o\n", "main other");
+    repo.commit_file("f", "a\nb\nc\nd\ne\nf\nm1\n", "main f");
+    // a merge whose result differs from both parents (as a conflict resolution does)
+    repo.sh(&["merge", "-q", "-s", "ours", "--no-commit", "side"]);
+    repo.write("f", "s1\na\nb\nc\nd\ne\nf\ns2\nm1\n");
+    repo.sh(&["add", "f"]);
+    repo.sh(&["commit", "-q", "-m", "merge"]);
+    // a clean merge that takes the file as one parent had it is not listed
+    repo.sh(&["checkout", "-q", "-b", "other-branch", "HEAD~1"]);
+    repo.commit_file("unrelated", "u\n", "unrelated branch");
+    repo.sh(&["checkout", "-q", "main"]);
+    repo.sh(&[
+        "merge",
+        "-q",
+        "--no-ff",
+        "-m",
+        "clean merge",
+        "other-branch",
+    ]);
+
+    let expected = ["merge", "main f", "side2", "side1", "c0"];
+    for limit in [1, 2, 10] {
+        let pages = all_pages(&repo, "f", limit);
+        assert_eq!(subjects(&pages), expected, "limit {limit}");
+    }
+    let all = all_pages(&repo, "f", 10);
+    assert_eq!(all[0].status, FileStatus::Modified);
+    assert_eq!(all[0].path, "f");
+}
+
 #[test]
 fn rejects_paths_outside_the_repo() {
     let repo = TestRepo::new();

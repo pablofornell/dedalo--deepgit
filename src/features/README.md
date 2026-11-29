@@ -231,9 +231,9 @@ The dialog `fileHistory` (`features/history/`) answers "what happened to this fi
 | `model.ts` | Pure: `filterFiles` (picker filter), `typedPathOption` (a path that is not on disk, for a deleted file), `pathNote` ("renamed from ..."), `countLabel`. |
 | `diffSlot.ts`, `index.ts` | `registerHistoryDialogs(DiffViewer)` stores the viewer and registers the dialog. |
 
-- Backend: `api.fileHistory(repoId, path, skip, limit)` -> `{ entries, hasMore }`; each entry has `oid`, `shortOid`, `authorName`, `authorEmail`, `authorTime`, `subject`, `status` (added, modified, deleted, renamed, typeChanged), `path` (the name the file had in that commit) and `oldPath` (renames). It walks HEAD (the current branch); `limit` 0 is 200, at most 1000. gitcore: `history::file_history`; the mock: `fileHistory` in `api/mock.ts`.
+- Backend: `api.fileHistory(repoId, path, skip, limit)` -> `{ entries, hasMore }`; each entry has `oid`, `shortOid`, `authorName`, `authorEmail`, `authorTime`, `subject`, `status` (added, modified, deleted, renamed, typeChanged), `path` (the name the file had in that commit) and `oldPath` (renames). It walks HEAD (the current branch); `limit` 0 is 200, at most 1000. `skip` is an offset in the list of entries, but the backend cannot use `--skip` with `--follow` (it counts walked commits, so pages overlap): each call walks from HEAD up to `skip + limit + 1` entries and drops the first `skip`. Merges are listed only when they changed the file beyond their parents (`--diff-merges=dense-combined`). gitcore: `history::file_history`; the mock: `fileHistory` in `api/mock.ts`.
 - Keys: `Up` / `Down` / `PageUp` / `PageDown` / `Home` / `End` in the commit list, `Ctrl+P` (or `Ctrl+O`) goes to the picker, `Enter` picks, the first `Esc` in the picker only leaves it when a file is shown.
-- The next page loads when the list reaches its last 30 rows.
+- The next page loads when the list reaches its last 30 rows. A failed page stops the automatic loading and shows a Retry row under the list.
 
 ## UI components (`src/components/ui`, `import { ... } from "../../components/ui"`)
 

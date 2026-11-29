@@ -376,7 +376,10 @@ export function ChangesView(): JSX.Element {
       if (row.kind === "file" && list.length === 1 && row.section !== "conflicts") {
         const gone = row.file.status === "deleted";
         menu.push({ label: "Edit file", icon: "edit", disabled: gone, tooltip: gone ? "The file is deleted from the working tree." : undefined, onSelect: () => void actions.editFile(row.repoId, row.file.path) });
-        menu.push({ label: "File history", icon: "log", disabled: row.file.status === "untracked", tooltip: row.file.status === "untracked" ? "The file is not tracked yet." : undefined, onSelect: () => void actions.fileHistory(row.repoId, row.file.path) });
+        const noHistory = row.file.status === "untracked" || row.file.status === "added";
+        // a staged rename is asked under the name the file has at HEAD
+        const historyPath = row.section === "staged" && row.file.status === "renamed" && row.file.oldPath ? row.file.oldPath : row.file.path;
+        menu.push({ label: "File history", icon: "log", disabled: noHistory, tooltip: noHistory ? "The file is new: no commit has it yet." : undefined, onSelect: () => void actions.fileHistory(row.repoId, historyPath) });
       }
       menu.push({ separator: true });
       const dis = discardable(list);
