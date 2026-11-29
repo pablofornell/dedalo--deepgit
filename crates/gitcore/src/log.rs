@@ -152,8 +152,8 @@ fn branch_hint(labels: &[RefLabel]) -> Option<u16> {
 }
 
 /// Runs `f` over `items` on a small pool of scoped threads, keeping the input order. Each item
-/// has its own result so one failure does not hide the others.
-fn parallel_map<T: Sync, R: Send>(
+/// has its own result so one failure does not hide the others. At most `MAX_PARALLEL` threads.
+pub fn parallel_map<T: Sync, R: Send>(
     items: &[T],
     f: impl Fn(&T) -> Result<R, GitError> + Sync,
 ) -> Vec<Result<R, GitError>> {

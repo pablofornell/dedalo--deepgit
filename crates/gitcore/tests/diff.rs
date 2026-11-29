@@ -290,6 +290,20 @@ fn file_diff_marks_binary_and_too_large() {
 }
 
 #[test]
+fn file_diff_far_past_the_limit_is_too_large_without_buffering_it() {
+    let r = TestRepo::new();
+    r.commit_file("a.txt", "x\n", "root");
+    // About 5 MB of diff text, past the byte cap but also past the line limit.
+    let big: String = (0..25_000)
+        .map(|i| format!("{i} {}\n", "y".repeat(200)))
+        .collect();
+    r.write("big.txt", &big);
+    let d = diff::file_diff(&git(), &r.info, &DiffSpec::Unstaged, "big.txt", None, 3).unwrap();
+    assert!(d.too_large);
+    assert!(d.hunks.is_empty());
+}
+
+#[test]
 fn file_content_and_last_commit_message() {
     let r = TestRepo::new();
     let g = git();

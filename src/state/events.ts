@@ -44,6 +44,14 @@ export function notifyWorkingTreeChanged(repoId: string): void {
   workingTreeVersions.get(repoId)?.[1]((n) => n + 1);
 }
 
+/** Drops the counters of repos that are no longer in the workspace (call it when a project is removed). */
+export function forgetRepoVersions(repoIds: string[]): void {
+  for (const id of repoIds) {
+    versions.delete(id);
+    workingTreeVersions.delete(id);
+  }
+}
+
 /** Reactive counter that increases when any repo changes. */
 export function anyRepoVersion(): number {
   return anyVersion();

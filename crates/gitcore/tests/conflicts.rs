@@ -251,6 +251,36 @@ fn binary_conflict_allows_only_accepting_a_side() {
 }
 
 #[test]
+fn list_judges_binary_on_the_whole_content_not_just_the_start() {
+    let r = TestRepo::new();
+    let g = git();
+    // The odd byte sits far past the first 8000 bytes.
+    let late = |c: u8| {
+        let mut v = vec![b'a'; 20_000];
+        v.extend_from_slice(&[b'\n', c, b'\n']);
+        v
+    };
+    std::fs::write(r.path().join("l.txt"), late(b'e')).unwrap();
+    r.sh(&["add", "-A"]);
+    r.sh(&["commit", "-qm", "base"]);
+    r.sh(&["checkout", "-qb", "feature"]);
+    std::fs::write(r.path().join("l.txt"), late(0xe9)).unwrap();
+    r.sh(&["commit", "-qam", "feature"]);
+    r.sh(&["checkout", "-q", "main"]);
+    std::fs::write(r.path().join("l.txt"), late(0xe8)).unwrap();
+    r.sh(&["commit", "-qam", "main"]);
+    assert!(
+        ops::merge(&g, &r.info, "feature", &MergeOpts::default())
+            .unwrap()
+            .conflicts
+    );
+
+    assert!(conflicts(&g, &r.info).unwrap()[0].binary);
+    let v = conflict_versions(&g, &r.info, "l.txt").unwrap();
+    assert!(v.ours.as_ref().unwrap().binary);
+}
+
+#[test]
 fn non_utf8_file_has_no_text_and_cannot_be_saved() {
     let r = TestRepo::new();
     let g = git();

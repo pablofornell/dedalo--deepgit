@@ -6,6 +6,8 @@ use gitcore::{CommitRow, LogSessionInfo, SkippedRepo};
 
 /// Most sessions kept at once.
 pub const MAX_SESSIONS: usize = 4;
+/// Most rows held by all sessions together: one session can have 50k rows.
+pub const MAX_TOTAL_ROWS: usize = 150_000;
 
 pub struct Session {
     pub rows: Vec<CommitRow>,
@@ -41,6 +43,7 @@ impl Session {
 pub struct LogSessions {
     next_id: u64,
     max: usize,
+    max_rows: usize,
     items: Vec<(u64, Arc<Session>)>,
 }
 
@@ -55,11 +58,13 @@ impl LogSessions {
         LogSessions {
             next_id: 1,
             max: max.max(1),
+            max_rows: MAX_TOTAL_ROWS,
             items: Vec::new(),
         }
     }
 
-    /// Stores a session, evicting the least recently used one when full.
+    /// Stores a session, evicting the least recently used ones while there are too many sessions
+    /// or too many rows in all. The new session itself is always kept.
     pub fn open(
         &mut self,
         rows: Vec<CommitRow>,
@@ -70,8 +75,11 @@ impl LogSessions {
         let id = self.next_id;
         self.next_id += 1;
         let total = rows.len() as u32;
-        while self.items.len() >= self.max {
-            self.items.remove(0);
+        let mut held: usize = self.items.iter().map(|(_, s)| s.rows.len()).sum();
+        while !self.items.is_empty()
+            && (self.items.len() >= self.max || held + rows.len() > self.max_rows)
+        {
+            held -= self.items.remove(0).1.rows.len();
         }
         self.items.push((id, Arc::new(Session { rows })));
         LogSessionInfo {
@@ -94,6 +102,12 @@ impl LogSessions {
 
     pub fn close(&mut self, id: u64) {
         self.items.retain(|(i, _)| *i != id);
+    }
+
+    #[cfg(test)]
+    fn with_max_rows(mut self, max_rows: usize) -> Self {
+        self.max_rows = max_rows;
+        self
     }
 
     #[cfg(test)]
@@ -154,6 +168,21 @@ mod tests {
         }
         assert_eq!(s.ids(), vec![2, 3, 4, 5]);
         assert!(s.get(1).is_none());
+    }
+
+    #[test]
+    fn total_rows_budget_evicts_oldest_but_never_the_new_session() {
+        let mut s = LogSessions::new(4).with_max_rows(10);
+        s.open(rows(4), 1, false, vec![]);
+        s.open(rows(4), 1, false, vec![]);
+        assert_eq!(s.ids(), vec![1, 2]);
+        // 8 held + 4 > 10: the oldest goes, the second one (4 + 4) fits.
+        s.open(rows(4), 1, false, vec![]);
+        assert_eq!(s.ids(), vec![2, 3]);
+        // Alone over the budget: everything else goes, but it is kept.
+        let big = s.open(rows(25), 1, false, vec![]);
+        assert_eq!(s.ids(), vec![big.session_id]);
+        assert!(s.get(big.session_id).is_some());
     }
 
     #[test]

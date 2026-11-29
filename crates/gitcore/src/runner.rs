@@ -45,11 +45,19 @@ struct Stream<'a> {
     on_stderr: StderrSink,
 }
 
-/// What a network call adds to a spawn: live stderr and cancellation (`run_streaming` only) and the
-/// authentication session of the command.
+/// What a call adds to a spawn: live stderr and cancellation (`run_streaming` only), the
+/// authentication session of a network command, and the cap on stdout (`run_raw_capped` only).
 struct Network<'a> {
     stream: Option<&'a Stream<'a>>,
     ticket: Option<&'a AuthTicket>,
+    max_stdout: Option<usize>,
+}
+
+/// What `run_streaming` and `run_raw_capped` add to `run_reported`.
+#[derive(Default)]
+struct Extras<'a> {
+    stream: Option<&'a Stream<'a>>,
+    max_stdout: Option<usize>,
 }
 
 static NEXT_ENTRY_ID: AtomicU64 = AtomicU64::new(1);
@@ -93,6 +101,8 @@ pub struct RawOutput {
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
     pub code: i32,
+    /// stdout went past the cap of `run_raw_capped`: git was killed and `stdout` is empty.
+    pub truncated: bool,
 }
 
 impl RawOutput {
@@ -313,6 +323,31 @@ impl Git {
         }
     }
 
+    /// Like `run_raw`, but gives up when stdout passes `max_stdout` bytes: git is killed and
+    /// reaped and the result is `None`, so a huge output is never held in memory whole.
+    pub fn run_raw_capped(
+        &self,
+        repo: &Path,
+        repo_id: Option<&str>,
+        args: &[&str],
+        write: bool,
+        ok_codes: &[i32],
+        max_stdout: usize,
+    ) -> Result<Option<RawOutput>, GitError> {
+        let extras = Extras {
+            stream: None,
+            max_stdout: Some(max_stdout),
+        };
+        let out = self.run_reported(repo, repo_id, args, write, None, extras)?;
+        if out.truncated {
+            Ok(None)
+        } else if out.code == 0 || ok_codes.contains(&out.code) {
+            Ok(Some(out))
+        } else {
+            Err(command_error(repo, args, &out.into_output()))
+        }
+    }
+
     /// Runs git and returns the output whatever the exit code (only a spawn failure is an error).
     pub fn run_unchecked(
         &self,
@@ -335,7 +370,7 @@ impl Git {
         write: bool,
         stdin: Option<&[u8]>,
     ) -> Result<RawOutput, GitError> {
-        self.run_reported(repo, repo_id, args, write, stdin, None)
+        self.run_reported(repo, repo_id, args, write, stdin, Extras::default())
     }
 
     /// Runs a read-only git command that prints NUL-terminated records, and hands each record to
@@ -457,7 +492,17 @@ impl Git {
     ) -> Result<Output, GitError> {
         let stream = Stream { cancel, on_stderr };
         let out = self
-            .run_reported(dir, repo_id, args, true, None, Some(&stream))?
+            .run_reported(
+                dir,
+                repo_id,
+                args,
+                true,
+                None,
+                Extras {
+                    stream: Some(&stream),
+                    max_stdout: None,
+                },
+            )?
             .into_output();
         if out.code == 0 {
             Ok(out)
@@ -473,7 +518,7 @@ impl Git {
         args: &[&str],
         write: bool,
         stdin: Option<&[u8]>,
-        stream: Option<&Stream>,
+        extras: Extras,
     ) -> Result<RawOutput, GitError> {
         let started_at = unix_ms();
         let timer = Instant::now();
@@ -493,13 +538,15 @@ impl Git {
                 stdin,
                 limits,
                 Network {
-                    stream,
+                    stream: extras.stream,
                     ticket: ticket.as_ref(),
+                    max_stdout: extras.max_stdout,
                 },
             )
             .map_err(|e| match e {
                 SpawnError::Io(e) => GitError::Io(e),
                 SpawnError::Cancelled => GitError::Cancelled,
+                SpawnError::TooLarge => unreachable!("handled in spawn"),
                 SpawnError::Killed(limit) => {
                     let command = subcommand(args).to_string();
                     GitError::Timeout {
@@ -585,7 +632,11 @@ impl Git {
         limits: Option<Limits>,
         net: Network,
     ) -> Result<RawOutput, SpawnError> {
-        let Network { stream, ticket } = net;
+        let Network {
+            stream,
+            ticket,
+            max_stdout,
+        } = net;
         let mut cmd = Command::new(&self.bin);
         cmd.arg("-C")
             .arg(repo)
@@ -660,16 +711,18 @@ impl Git {
                 let _ = pipe.write_all(&data);
             });
         }
-        let out = child
-            .stdout
-            .take()
-            .map(|p| Reader::start(p, start, activity.clone(), None));
+        let over = Arc::new(AtomicBool::new(false));
+        let out = child.stdout.take().map(|p| {
+            let cap = max_stdout.map(|max| (max, over.clone()));
+            Reader::start(p, start, activity.clone(), None, cap)
+        });
         let err = child.stderr.take().map(|p| {
             Reader::start(
                 p,
                 start,
                 activity.clone(),
                 stream.map(|s| s.on_stderr.clone()),
+                None,
             )
         });
         let prompting = ticket.map(|t| t.ctx.prompting.clone());
@@ -680,7 +733,19 @@ impl Git {
             start,
             &activity,
             prompting.as_deref(),
+            max_stdout.map(|_| &*over),
         );
+        if matches!(waited, Err(SpawnError::TooLarge)) {
+            // Killed and reaped by `wait`; what was read is not needed.
+            let _ = out.map(|r| r.finish(Some(KILLED_JOIN_GRACE)));
+            let _ = err.map(|r| r.finish(Some(KILLED_JOIN_GRACE)));
+            return Ok(RawOutput {
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+                code: -1,
+                truncated: true,
+            });
+        }
         // After a kill the readers are not waited for forever: a grandchild that survived (no
         // process group on Windows) would hold the pipes open and block this call.
         let grace = waited.is_err().then_some(KILLED_JOIN_GRACE);
@@ -694,6 +759,7 @@ impl Git {
             stdout,
             stderr,
             code: status.code().unwrap_or(-1),
+            truncated: false,
         })
     }
 }
@@ -713,6 +779,8 @@ enum SpawnError {
     Cancelled,
     /// Killed for running past this limit.
     Killed(Duration),
+    /// Killed because stdout passed the cap of `run_raw_capped`.
+    TooLarge,
 }
 
 impl From<std::io::Error> for SpawnError {
@@ -722,6 +790,7 @@ impl From<std::io::Error> for SpawnError {
 }
 
 /// Collects one pipe on its own thread and stamps `activity` (ms since `start`) on every read.
+/// With a `cap` the thread stops at that many bytes, drops what it has and raises the flag.
 struct Reader {
     buf: Arc<Mutex<Vec<u8>>>,
     done: mpsc::Receiver<()>,
@@ -733,6 +802,7 @@ impl Reader {
         start: Instant,
         activity: Arc<AtomicU64>,
         on_chunk: Option<StderrSink>,
+        cap: Option<(usize, Arc<AtomicBool>)>,
     ) -> Self {
         let buf = Arc::new(Mutex::new(Vec::new()));
         let (tx, done) = mpsc::channel();
@@ -748,6 +818,14 @@ impl Reader {
                     f(&chunk[..n]);
                 }
                 if let Ok(mut b) = shared.lock() {
+                    if let Some((max, over)) = &cap {
+                        if b.len() + n > *max {
+                            b.clear();
+                            b.shrink_to_fit();
+                            over.store(true, Ordering::Relaxed);
+                            break;
+                        }
+                    }
                     b.extend_from_slice(&chunk[..n]);
                 }
             }
@@ -778,7 +856,8 @@ impl Reader {
 
 /// Waits for the child. With `limits` it is killed (with its process group) after `inactivity`
 /// without output or after `cap` in total, and the result is `SpawnError::Killed`. A set `cancel`
-/// token kills it too, with `SpawnError::Cancelled`. While `prompting` is above zero a dialog is
+/// token kills it too, with `SpawnError::Cancelled`, and a raised `over` flag (stdout past its
+/// cap) with `SpawnError::TooLarge`. While `prompting` is above zero a dialog is
 /// open: that time does not count as inactivity.
 fn wait(
     child: &mut std::process::Child,
@@ -787,11 +866,19 @@ fn wait(
     start: Instant,
     activity: &AtomicU64,
     prompting: Option<&AtomicUsize>,
+    over: Option<&AtomicBool>,
 ) -> Result<std::process::ExitStatus, SpawnError> {
-    if limits.is_none() && cancel.is_none() {
+    if limits.is_none() && cancel.is_none() && over.is_none() {
         return Ok(child.wait()?);
     }
     loop {
+        // Before `try_wait`: git may already be gone (SIGPIPE) once the reader dropped the pipe.
+        if over.is_some_and(|o| o.load(Ordering::Relaxed)) {
+            // Not a process group of its own: only git itself is killed.
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(SpawnError::TooLarge);
+        }
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }

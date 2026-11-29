@@ -162,3 +162,28 @@ fn only_silent_network_commands_are_marked_background() {
     let json = serde_json::to_value(&seen[0]).unwrap();
     assert_eq!(json["background"], serde_json::json!(true));
 }
+
+#[test]
+fn run_raw_capped_gives_up_past_the_cap_and_keeps_small_output() {
+    let r = TestRepo::new();
+    r.commit_file("a.txt", &"x".repeat(100_000), "big");
+    let g = git();
+    let show = ["show", "HEAD:a.txt"];
+    // Past the cap: git is stopped and no output is kept.
+    assert!(g
+        .run_raw_capped(r.path(), None, &show, false, &[], 10_000)
+        .unwrap()
+        .is_none());
+    // Under the cap: same bytes as `run_raw`.
+    let out = g
+        .run_raw_capped(r.path(), None, &show, false, &[], 1_000_000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(out.stdout.len(), 100_000);
+    assert!(!out.truncated);
+    // A real failure is still an error.
+    let nope = ["show", "HEAD:nope"];
+    assert!(g
+        .run_raw_capped(r.path(), None, &nope, false, &[], 1_000_000)
+        .is_err());
+}

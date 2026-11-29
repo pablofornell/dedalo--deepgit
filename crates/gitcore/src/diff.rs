@@ -13,6 +13,9 @@ use crate::status;
 pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 /// Diffs longer than this many lines are not parsed (`FileDiff::too_large`).
 pub const MAX_DIFF_LINES: usize = 20_000;
+/// A diff whose text passes `MAX_DIFF_LINES` times this many bytes is too large without
+/// finishing the read.
+const MAX_DIFF_LINE_BYTES: usize = 200;
 /// `file_content` returns at most this many bytes.
 pub const MAX_CONTENT_BYTES: usize = 2 * 1024 * 1024;
 
@@ -187,6 +190,36 @@ pub(crate) fn raw_file_diff(
     context: u32,
     for_patch: bool,
 ) -> Result<Vec<u8>, GitError> {
+    Ok(
+        raw_file_diff_capped(git, repo, spec, path, old_path, context, for_patch, None)?
+            .unwrap_or_default(),
+    )
+}
+
+/// `raw_file_diff` that gives up with `None` once git prints more than `max_bytes`: git is
+/// killed instead of its whole output being buffered.
+#[allow(clippy::too_many_arguments)]
+fn raw_file_diff_capped(
+    git: &Git,
+    repo: &RepoInfo,
+    spec: &DiffSpec,
+    path: &str,
+    old_path: Option<&str>,
+    context: u32,
+    for_patch: bool,
+    max_bytes: Option<usize>,
+) -> Result<Option<Vec<u8>>, GitError> {
+    let run = |args: &[&str], ok_codes: &[i32]| -> Result<Option<Vec<u8>>, GitError> {
+        match max_bytes {
+            Some(max) => Ok(git
+                .run_raw_capped(repo_path(repo), Some(&repo.id), args, false, ok_codes, max)?
+                .map(|o| o.stdout)),
+            None => Ok(Some(
+                git.run_raw(repo_path(repo), Some(&repo.id), args, false, ok_codes)?
+                    .stdout,
+            )),
+        }
+    };
     let rp = repo_path(repo);
     let unified = format!("-U{context}");
     // Fixed prefixes and no colour / external tools whatever the user configured, so the text
@@ -231,9 +264,11 @@ pub(crate) fn raw_file_diff(
         }
     }
     args.push(path);
-    let out = git.run_raw(rp, Some(&repo.id), &args, false, &[])?;
-    if !out.stdout.is_empty() || !matches!(spec, DiffSpec::Unstaged) {
-        return Ok(out.stdout);
+    let Some(out) = run(&args, &[])? else {
+        return Ok(None);
+    };
+    if !out.is_empty() || !matches!(spec, DiffSpec::Unstaged) {
+        return Ok(Some(out));
     }
 
     // Empty unstaged diff: the file may be untracked, which `git diff` ignores.
@@ -252,11 +287,9 @@ pub(crate) fn raw_file_diff(
         false,
     )?;
     if untracked.stdout.is_empty() {
-        return Ok(out.stdout);
+        return Ok(Some(out));
     }
-    let out = git.run_raw(
-        rp,
-        Some(&repo.id),
+    run(
         &[
             "diff",
             "--no-index",
@@ -270,10 +303,8 @@ pub(crate) fn raw_file_diff(
             "/dev/null",
             path,
         ],
-        false,
         &[1],
-    )?;
-    Ok(out.stdout)
+    )
 }
 
 /// Diff of one file for a commit, the index or the worktree.
@@ -285,18 +316,31 @@ pub fn file_diff(
     old_path: Option<&str>,
     context: u32,
 ) -> Result<FileDiff, GitError> {
-    let text = String::from_utf8_lossy(&raw_file_diff(
-        git, repo, spec, path, old_path, context, false,
-    )?)
-    .into_owned();
+    let too_large = || FileDiff {
+        path: path.to_string(),
+        old_path: old_path.map(str::to_string),
+        binary: false,
+        hunks: Vec::new(),
+        too_large: true,
+    };
+    // A diff past the line limit is not parsed, so one far past it is not even read whole.
+    let max_bytes = MAX_DIFF_LINES * MAX_DIFF_LINE_BYTES;
+    let Some(raw) = raw_file_diff_capped(
+        git,
+        repo,
+        spec,
+        path,
+        old_path,
+        context,
+        false,
+        Some(max_bytes),
+    )?
+    else {
+        return Ok(too_large());
+    };
+    let text = String::from_utf8_lossy(&raw).into_owned();
     if text.bytes().filter(|b| *b == b'\n').count() > MAX_DIFF_LINES {
-        return Ok(FileDiff {
-            path: path.to_string(),
-            old_path: old_path.map(str::to_string),
-            binary: false,
-            hunks: Vec::new(),
-            too_large: true,
-        });
+        return Ok(too_large());
     }
     parse_unified(&text, path, old_path)
 }
