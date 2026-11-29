@@ -948,6 +948,12 @@ export async function editFile(repoId: string, path: string): Promise<void> {
   await showDialog("quickEdit", { repoId, path });
 }
 
+/** Opens the history of one file (dialog "fileHistory"): every commit that touched it, renames included, and its diff. Without `path` the dialog starts with the file picker. */
+export async function fileHistory(repoId: string, path?: string): Promise<void> {
+  if (!repoById(repoId)) return;
+  await showDialog("fileHistory", path ? { repoId, path } : { repoId });
+}
+
 /** Renames a project (dialog "renameProject"; the active project when no id is given). The sidebar card renames in place instead. */
 export async function renameProject(projectId?: string): Promise<void> {
   const id = projectId ?? activeProject()?.id;

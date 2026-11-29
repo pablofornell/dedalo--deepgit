@@ -358,6 +358,7 @@ export function ChangesView(): JSX.Element {
       if (row.kind === "file" && list.length === 1 && row.section !== "conflicts") {
         const gone = row.file.status === "deleted";
         menu.push({ label: "Edit file", icon: "edit", disabled: gone, tooltip: gone ? "The file is deleted from the working tree." : undefined, onSelect: () => void actions.editFile(row.repoId, row.file.path) });
+        menu.push({ label: "File history", icon: "log", disabled: row.file.status === "untracked", tooltip: row.file.status === "untracked" ? "The file is not tracked yet." : undefined, onSelect: () => void actions.fileHistory(row.repoId, row.file.path) });
       }
       menu.push({ separator: true });
       const dis = discardable(list);

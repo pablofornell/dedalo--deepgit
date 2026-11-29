@@ -788,3 +788,32 @@ mod tests {
         assert_eq!(hunk_hash(&empty), "811c9dc5");
     }
 }
+
+/// One commit of the history of a single file (`history::file_history`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileHistoryEntry {
+    pub oid: String,
+    /// First 7 characters of `oid`.
+    pub short_oid: String,
+    pub author_name: String,
+    pub author_email: String,
+    /// Unix seconds.
+    pub author_time: i64,
+    pub subject: String,
+    /// What the commit did to the file: added, modified, deleted, renamed or type changed.
+    pub status: FileStatus,
+    /// The path the file has in this commit (the new path of a rename; the removed path of a deletion).
+    pub path: String,
+    /// The path before the commit when it renamed the file.
+    pub old_path: Option<String>,
+}
+
+/// A page of the history of one file, newest first.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileHistory {
+    pub entries: Vec<FileHistoryEntry>,
+    /// There are older commits after this page: ask again with `skip` raised by `entries.len()`.
+    pub has_more: bool,
+}

@@ -324,6 +324,31 @@ export interface FileList {
   truncated: boolean;
 }
 
+/** One commit of the history of a single file. */
+export interface FileHistoryEntry {
+  oid: string;
+  /** First 7 characters of `oid`. */
+  shortOid: string;
+  authorName: string;
+  authorEmail: string;
+  /** Unix seconds. */
+  authorTime: number;
+  subject: string;
+  /** What the commit did to the file: added, modified, deleted, renamed or typeChanged. */
+  status: FileStatus;
+  /** The path the file has in this commit (the new path of a rename, the removed path of a deletion). */
+  path: string;
+  /** The path before the commit when it renamed the file. */
+  oldPath: string | null;
+}
+
+/** A page of the history of one file, newest first. */
+export interface FileHistory {
+  entries: FileHistoryEntry[];
+  /** Older commits are left: ask again with `skip` raised by `entries.length`. */
+  hasMore: boolean;
+}
+
 /** A worktree file read as text. */
 export interface TextFile {
   /** Empty when `binary` or `tooLarge`. */

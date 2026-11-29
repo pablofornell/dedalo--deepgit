@@ -14,7 +14,7 @@
  */
 import type {
   ApiErrorShape, AuthNotice, AuthPrompt, CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, ConflictEntry, ConflictSide, ConflictVersions,
-  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileImages, FileList, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
+  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileHistory, FileImages, FileList, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
   ResetMode, StashUntracked, TextFile, Workspace, WorkingTree,
 } from "./types";
 
@@ -115,6 +115,11 @@ export const fileContent = (repoId: string, rev: string | null, path: string) =>
 export const lastCommitMessage = (repoId: string) => invoke<string>("last_commit_message", { repoId });
 /** Tracked and untracked files of the worktree, without the ignored ones (those come apart in `ignored`). Sorted by path. */
 export const listFiles = (repoId: string) => invoke<FileList>("list_files", { repoId });
+/**
+ * The commits of the current branch that touched one file, newest first, following renames (`git log --follow`).
+ * `limit` 0 is the default page (200, at most 1000); the next page is `skip + entries.length`. A path git does not know has no entries.
+ */
+export const fileHistory = (repoId: string, path: string, skip = 0, limit = 0) => invoke<FileHistory>("file_history", { repoId, path, skip, limit });
 /** A worktree file as text (2 MiB at most). Binary and too large files give empty content and a flag. */
 export const readTextFile = (repoId: string, path: string) => invoke<TextFile>("read_text_file", { repoId, path });
 /** The text of `.gitignore` (repo root), `.git/info/exclude` or the global ignore file (empty when the file does not exist), its path, and `core.ignorecase` of the repo. */

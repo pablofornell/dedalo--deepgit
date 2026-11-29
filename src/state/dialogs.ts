@@ -194,6 +194,13 @@ export interface QuickEditProps {
   path: string;
 }
 
+export interface FileHistoryProps {
+  /** The repo whose files the picker lists. */
+  repoId: string;
+  /** The file to show (path relative to the repo). Without it the dialog opens with the file picker focused. */
+  path?: string;
+}
+
 export interface IgnoreProps {
   repoId: string;
   /** The files and folders to ignore. `path` is relative to the repo. */
@@ -247,6 +254,7 @@ export interface DialogRegistry {
   conflicts: { props: ConflictsProps; result: ConflictsResult };
   mergeFile: { props: MergeFileProps; result: MergeFileResult };
   quickEdit: { props: QuickEditProps; result: void };
+  fileHistory: { props: FileHistoryProps; result: void };
   renameProject: { props: RenameProjectProps; result: RenameProjectResult };
   ignore: { props: IgnoreProps; result: IgnoreResult };
   ignoreTemplates: { props: IgnoreTemplatesProps; result: IgnoreTemplatesResult };
