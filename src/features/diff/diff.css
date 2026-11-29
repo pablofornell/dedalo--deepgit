@@ -45,6 +45,15 @@
 .dg-diff-cap .dg-icon { color: var(--dg-icon-secondary); }
 
 .dg-diff-pane { overflow: auto; overflow-anchor: none; position: relative; min-width: 0; outline: 0; font-family: var(--dg-font-mono); }
+/* The app is user-select: none by default (global.css). The code of a diff is content: it can be selected and copied (the panes also
+   carry .dg-selectable, which gives the right-click menu its Copy / Select all). Gutters, markers, fold rows and hunk buttons stay out of
+   the selection. The selectors are two classes deep so they beat `.dg-selectable *`. */
+.dg-diff-pane { user-select: text; -webkit-user-select: text; }
+.dg-diff-pane .dg-diff-code { cursor: text; }
+.dg-diff-pane .dg-diff-ln, .dg-diff-pane .dg-diff-mark, .dg-diff-pane .dg-diff-fold, .dg-diff-pane .dg-diff-fold *,
+.dg-diff-pane .dg-diff-hunk-actions, .dg-diff-pane .dg-diff-hunk-actions *, .dg-diff-pane .dg-diff-wsmark { user-select: none; -webkit-user-select: none; }
+.dg-diff-pane .dg-diff-hunk-actions, .dg-diff-pane .dg-diff-hunk-actions * { cursor: default; }
+.dg-diff-pane .dg-diff-fold, .dg-diff-pane .dg-diff-fold .dg-diff-code { cursor: pointer; }
 .dg-diff-pane-l { grid-row: 2; grid-column: 1; overflow-y: hidden; }
 .dg-diff-pane-r { grid-row: 2; grid-column: 3; }
 .dg-diff-body-uni .dg-diff-pane { grid-row: 2; grid-column: 1; }
