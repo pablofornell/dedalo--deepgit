@@ -1052,6 +1052,27 @@ const handlers: Record<string, Handler> = {
     emitChanged(repo);
     return ok(`[${repo.head.branch ?? "HEAD"} ${short(commit.oid)}] ${subject}\n ${n}`);
   },
+  commit_paths: (a, c) => {
+    const repo = repoOf(a.repoId);
+    const paths = strs(a.paths);
+    if (paths.length === 0) fail("no files to commit");
+    let message = str(a.message).trim();
+    if (!message) fail("Aborting commit due to empty commit message.", "Aborting commit due to empty commit message.");
+    if (repo.state !== "clean" || pendingMerges.has(repo)) fail("fatal: cannot do a partial commit during a merge.", "fatal: cannot do a partial commit during a merge.");
+    const inPaths = (f: FileChange) => paths.includes(f.path);
+    // like the backend: the worktree content of tracked paths, and untracked files are added first
+    if (!repo.wt.staged.some(inPaths) && !repo.wt.unstaged.some(inPaths)) fail("nothing to commit", "error: pathspec did not match any file(s) known to git");
+    const signOff = bool(a.signOff) && !hasLine(message, SIGNOFF);
+    if (signOff) message = withTrailer(message, SIGNOFF);
+    const [subject, ...rest] = message.split("\n");
+    const commit = makeCommit(repo, repo.head.oid ? [repo.head.oid] : [], subject, rest.join("\n").trim());
+    advanceHead(repo, commit.oid);
+    repo.wt.staged = repo.wt.staged.filter((f) => !inPaths(f));
+    repo.wt.unstaged = repo.wt.unstaged.filter((f) => !inPaths(f));
+    c.git(repo, ["commit", "--only", ...(signOff ? ["--signoff"] : []), "-m", subject, "--", ...paths], { stdout: `[${repo.head.branch ?? "HEAD detached"} ${short(commit.oid)}] ${subject}\n` });
+    emitChanged(repo);
+    return ok(`[${repo.head.branch ?? "HEAD"} ${short(commit.oid)}] ${subject}`);
+  },
 
   // ---- branches
   checkout: (a, c) => {

@@ -526,6 +526,111 @@ pub fn commit(
     op(git, repo, &args, Some(message.as_bytes()), false)
 }
 
+/// `git commit --only -F - -- <paths>`: commits the current content of `paths` and nothing else. Other
+/// files that are staged stay staged for a later commit. `sign_off` works as in [`commit`].
+///
+/// - A tracked file is committed from the worktree without touching the index first. A path that git does
+///   not know yet (an untracked file) is added first; if the commit then fails, it is unstaged again.
+/// - A path that is the target or the source of a staged rename brings the other side along
+///   (`git commit --only -- old new`): committing only the new name would leave the old file in the tree.
+/// - Git refuses a path-limited commit while a merge, rebase or cherry-pick is in progress; the error
+///   carries git's message.
+pub fn commit_paths(
+    git: &Git,
+    repo: &RepoInfo,
+    message: &str,
+    sign_off: bool,
+    paths: &[String],
+) -> Result<OpResult, GitError> {
+    if paths.is_empty() {
+        return Err(GitError::Invalid("no files to commit".into()));
+    }
+    for p in paths {
+        check_rel(p)?;
+    }
+    let mut all: Vec<String> = paths.to_vec();
+    for (old, new) in staged_renames(git, repo)? {
+        if all.contains(&new) && !all.contains(&old) {
+            all.push(old);
+        } else if all.contains(&old) && !all.contains(&new) {
+            all.push(new);
+        }
+    }
+    let added = add_unknown(git, repo, &all)?;
+    let sign_off = sign_off && !has_own_signoff(git, repo, message);
+    let mut head = vec!["commit", "--only"];
+    if sign_off {
+        head.push("--signoff");
+    }
+    head.extend(["-F", "-"]);
+    let args = with_paths(&head, &all);
+    let res = op(git, repo, &args, Some(message.as_bytes()), false);
+    if !added.is_empty() && !matches!(&res, Ok(r) if r.ok) {
+        // put back what this call staged; the error of the commit is the one that matters
+        let _ = git.run_unchecked(
+            path_of(repo),
+            Some(&repo.id),
+            &with_paths(&["reset", "-q"], &added),
+            false,
+            None,
+        );
+    }
+    res
+}
+
+/// `(old, new)` of every rename that is staged (`git diff --cached -M`).
+fn staged_renames(git: &Git, repo: &RepoInfo) -> Result<Vec<(String, String)>, GitError> {
+    let out = git.run_unchecked(
+        path_of(repo),
+        Some(&repo.id),
+        &["diff", "--cached", "-M", "--name-status", "-z"],
+        false,
+        None,
+    )?;
+    if out.code != 0 {
+        // an unreadable index: there is no rename to take care of
+        return Ok(Vec::new());
+    }
+    let mut parts = out.stdout.split('\0');
+    let mut renames = Vec::new();
+    while let Some(status) = parts.next() {
+        if status.is_empty() {
+            continue;
+        }
+        let first = parts.next().unwrap_or_default();
+        if status.starts_with('R') || status.starts_with('C') {
+            let second = parts.next().unwrap_or_default();
+            if status.starts_with('R') {
+                renames.push((first.to_string(), second.to_string()));
+            }
+        }
+    }
+    Ok(renames)
+}
+
+/// Adds the paths that exist on disk but are not in the index (untracked files) and returns them.
+fn add_unknown(git: &Git, repo: &RepoInfo, paths: &[String]) -> Result<Vec<String>, GitError> {
+    let known = git.run(
+        path_of(repo),
+        Some(&repo.id),
+        &with_paths(&["ls-files", "-z", "--cached"], paths),
+        false,
+    )?;
+    let known: Vec<&str> = known.stdout.split('\0').collect();
+    let unknown: Vec<String> = paths
+        .iter()
+        .filter(|p| {
+            !known.contains(&p.as_str())
+                && std::fs::symlink_metadata(path_of(repo).join(p.as_str())).is_ok()
+        })
+        .cloned()
+        .collect();
+    if !unknown.is_empty() {
+        stage(git, repo, &unknown)?;
+    }
+    Ok(unknown)
+}
+
 /// True when a line of `message` is exactly the sign-off git would add (`Signed-off-by: <committer
 /// name> <email>`). False when the committer identity cannot be read: git then decides.
 fn has_own_signoff(git: &Git, repo: &RepoInfo, message: &str) -> bool {

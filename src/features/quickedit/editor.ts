@@ -4,17 +4,19 @@
  * The module uses `@codemirror/state`, `@codemirror/view`, `@codemirror/commands` and `@codemirror/search`.
  * The find and replace widget is in `find/panel.tsx`. The conflict resolver (colours and actions for the hunks of a
  * conflicted file) is in `conflictEditor.ts`.
- * The syntax colours come from `features/merge/editor.ts` (`syntaxPlugin`) and `features/diff/syntax.ts`.
+ * The syntax colours come from `features/merge/editor.ts` (`syntaxPlugin`) and `features/diff/syntax.ts`. Every file gets colours:
+ * the language of its name, or the generic scanner (`editorLanguageFor`).
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type ViewUpdate, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
-import { languageFor } from "../diff/syntax";
+import { editorLanguageFor } from "../diff/syntax";
 import { syntaxPlugin } from "../merge/editor";
 import { conflictExtension } from "./conflictEditor";
 import { findExtension, findKeymap } from "./find/panel";
 import { crlfInput } from "./lineEnds";
+import { lockExtension } from "./lock";
 import { lineSeparatorOf } from "./model";
 
 /** Creates the state for the text `doc` of the file `path`. `onUpdate` runs after each transaction of this state. */
@@ -25,10 +27,11 @@ export function createFileState(doc: string, path: string, onUpdate: (u: ViewUpd
     highlightActiveLine(),
     drawSelection(),
     history(),
+    lockExtension(),
     findExtension(),
     highlightSelectionMatches(),
     keymap.of([...findKeymap, ...searchKeymap.filter((k) => !["Mod-f", "F3", "Mod-g", "Escape"].includes(k.key ?? "")), ...defaultKeymap, ...historyKeymap, indentWithTab]),
-    syntaxPlugin(languageFor(path)),
+    syntaxPlugin(editorLanguageFor(path)),
     conflictExtension(),
     EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
     EditorView.updateListener.of(onUpdate),

@@ -808,6 +808,38 @@ export function commit(repoIds: RepoIds, message: string, opts: { amend?: boolea
   });
 }
 
+export interface CommitFileResult {
+  committed: boolean;
+  /** Only with `opts.push`: the push ran and succeeded. */
+  pushed: boolean;
+}
+
+/**
+ * Commits one file of one repo and nothing else (the commit bar of the quick editor) with a path-limited commit
+ * (`git commit --only`), so other files that are staged stay staged. There is no separate stage step: git commits the
+ * worktree content of a tracked file as it is, and the backend adds a new file itself (and unstages it again when the
+ * commit fails), so a failed commit leaves the index as it was. A staged rename is committed with both its paths.
+ * With `opts.push` the current
+ * branch is pushed right after, without the push dialog (a branch without an upstream is pushed with `-u`).
+ * Errors and the success of each step show as toasts; the result says what happened.
+ */
+export async function commitFile(repoId: string, path: string, message: string, opts: { push?: boolean; signOff?: boolean } = {}): Promise<CommitFileResult> {
+  const subject = firstLine(message, 100);
+  const r = await runBatch({
+    verb: "commit",
+    past: "Committed",
+    repoIds: [repoId],
+    run: () => api.commitPaths(repoId, message, [path], opts.signOff ?? false),
+    body: () => subject,
+  });
+  if (r.ok.length === 0) return { committed: false, pushed: false };
+  if (!opts.push) return { committed: true, pushed: false };
+  // the push plan reads ahead / upstream from the summary: wait for the one that includes the new commit
+  await refreshSummaries([repoId]);
+  const p = await push([repoId], { ask: false });
+  return { committed: true, pushed: p.ok.length > 0 };
+}
+
 // ---------------------------------------------------------------- clone
 
 export interface CloneRequest {
