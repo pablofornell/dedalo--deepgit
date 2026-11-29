@@ -93,3 +93,23 @@ export function planPush(s: PushRepoState, o: PushRequest): PushPlan {
     targetExists: !!target && !!s.refs?.remote.some((b) => b.fullName === target),
   };
 }
+
+export interface AutoRemote {
+  /** Remote to push to, or null to leave it to the plan / the backend (which falls back to `origin`). */
+  remote: string | null;
+  /** True when no remote can be picked without asking the user (several remotes, none of them `origin`, and no upstream). */
+  ask: boolean;
+}
+
+/**
+ * Remote of a push that opens no dialog ("Commit and Push"). A branch with an upstream keeps the remote of the plan.
+ * Without one: `origin`, else the only remote. Several remotes without `origin` cannot be decided: `ask` is true.
+ */
+export function autoRemote(plan: Pick<PushPlan, "skip" | "branch" | "remote">, refs?: Pick<Refs, "remotes">): AutoRemote {
+  if (plan.skip || !plan.branch) return { remote: null, ask: false };
+  if (plan.remote) return { remote: plan.remote, ask: false };
+  const names = refs?.remotes.map((r) => r.name) ?? [];
+  if (names.includes("origin")) return { remote: "origin", ask: false };
+  if (names.length === 1) return { remote: names[0], ask: false };
+  return { remote: null, ask: names.length > 1 };
+}

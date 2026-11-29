@@ -351,3 +351,27 @@ export function isWhitespaceOnly(diff: FileDiff): boolean {
   }
   return any;
 }
+
+// ---------------------------------------------------------------- copy
+
+/**
+ * Text of one side of the side-by-side layout, one line per code line: what "Select all" + Copy puts on the clipboard.
+ * Read from the model, not from the DOM (the panes only mount the visible rows). Hunk headers, folds and the empty
+ * filler of the other side are left out.
+ */
+export function sideText(rows: readonly SbsRow[], side: "l" | "r"): string {
+  const out: string[] = [];
+  for (const r of rows) {
+    if (r.t !== "pair") continue;
+    const c = side === "l" ? r.l : r.r;
+    if (c) out.push(c.text);
+  }
+  return out.join("\n");
+}
+
+/** Text of the unified layout (deleted and added lines both, no markers or line numbers), like `sideText`. */
+export function unifiedText(rows: readonly UniRow[]): string {
+  const out: string[] = [];
+  for (const r of rows) if (r.t === "line") out.push(r.c.text);
+  return out.join("\n");
+}
