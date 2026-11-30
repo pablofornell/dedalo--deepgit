@@ -206,10 +206,10 @@ export function Shell(): JSX.Element {
             <div class="dg-shell-top" ref={topRow}>
               <section class="dg-shell-island dg-shell-main-island" aria-label={activeProject()?.name}>
                 <div class="dg-shell-head" role="tablist">
-                  <button type="button" role="tab" aria-selected={mainTab() === "log"} class="dg-shell-tab" classList={{ "is-on": mainTab() === "log" }} onClick={() => setMainTab("log")}>
+                  <button type="button" role="tab" aria-selected={mainTab() === "log"} class="dg-shell-tab dg-shell-tab-fluid" classList={{ "is-on": mainTab() === "log" }} onClick={() => setMainTab("log")}>
                     <Icon name="log" />
                     Log
-                    <span class="dg-shell-tab-sub">{logSubtitle()}</span>
+                    <span class="dg-shell-tab-sub" title={logSubtitle()}>{logSubtitle()}</span>
                   </button>
                   <button type="button" role="tab" aria-selected={mainTab() === "changes"} class="dg-shell-tab" classList={{ "is-on": mainTab() === "changes" }} onClick={() => setMainTab("changes")}>
                     Local changes
@@ -218,7 +218,9 @@ export function Shell(): JSX.Element {
                     </Show>
                   </button>
                   <span class="dg-grow" />
-                  <HeaderSlotTarget name="main" />
+                  <span class="dg-shell-slot">
+                    <HeaderSlotTarget name="main" />
+                  </span>
                 </div>
                 <div class="dg-shell-view" hidden={mainTab() !== "log"}>
                   <LogView />

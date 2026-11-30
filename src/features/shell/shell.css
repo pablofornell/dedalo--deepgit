@@ -41,7 +41,7 @@
 .dg-shell-main-island { flex: 1; min-width: 0; }
 .dg-shell-details { flex: none; }
 .dg-shell-bottom { flex: none; }
-.dg-shell-slot { display: inline-flex; align-items: center; gap: 2px; }
+.dg-shell-slot { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .dg-shell-slot[hidden] { display: none; }
 
 /* ---- island header with tabs */
@@ -55,6 +55,13 @@
 .dg-shell-tab.is-on { background: var(--dg-tab-active-bg); color: var(--dg-tab-active-fg); font-weight: var(--dg-weight-medium); }
 .dg-shell-tab.is-on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: var(--dg-focus-width); border-radius: 1px; background: var(--dg-selection-edge); }
 .dg-shell-tab-sub { color: var(--dg-text-secondary); font-weight: var(--dg-weight-regular); font-size: var(--dg-font-size-medium); }
+/* Tabs keep their width; only a fluid tab (Log, whose subtitle is a repo name of any length) gets narrower,
+   and its subtitle ends with an ellipsis, so a long name never pushes the next tab out of the column. */
+.dg-shell-head { min-width: 0; overflow: hidden; }
+.dg-shell-tab { flex: none; }
+.dg-shell-tab.dg-shell-tab-fluid { flex: 0 1 auto; min-width: 0; }
+.dg-shell-tab-fluid > .dg-icon { flex: none; }
+.dg-shell-tab-fluid > .dg-shell-tab-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dg-shell-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dg-app { height: 100%; }
 .dg-shell-view[hidden] { display: none; }
