@@ -29,4 +29,6 @@
   --dg-image-checker-b: color-mix(in srgb, var(--dg-text) 12%, var(--dg-island-bg));
   --dg-image-checker-size: round(calc(8 * var(--dg-u)), 1px);
   --dg-image-grip-size: round(calc(14 * var(--dg-u)), 1px);           /* image diff: handle on the swipe divider */
+  --dg-history-row-height: round(calc(44 * var(--dg-u)), 1px);        /* File history: one commit of the list (two lines) */
+  --dg-history-list-width: round(calc(380 * var(--dg-u)), 1px);       /* File history: the left column (picker and commits) */
 }

@@ -24,7 +24,7 @@ import { dismissAutoFetchFor } from "./alerts";
 import { confirmAction, showDialog, type PushResult, type StashFiles } from "./dialogs";
 import { notifyRepoChanged } from "./events";
 import { openBottomTool } from "./layout";
-import { planPush } from "./pushPlan";
+import { autoRemote, planPush, type PushPlan } from "./pushPlan";
 import { beginRepoOp } from "./repoBusy";
 import { remoteCounterpart, splitRemoteRef } from "./remoteRefs";
 import { cachedRefs, ensureRefs, hasLocalBranch, hasRemoteBranch, refreshRefs } from "./refs";
@@ -594,6 +594,19 @@ export interface PushOptions {
   force?: boolean;
   setUpstream?: boolean;
   tags?: boolean;
+  /**
+   * No dialog (implies `ask: false`) and a remote for branches without an upstream: `origin`, else the only remote.
+   * Used by "Commit and Push". `pushAfterCommit` handles the repos where that cannot be decided.
+   */
+  auto?: boolean;
+}
+
+/** What `push` does for one repo, from its summary and refs. Without a summary nothing is known: the request goes as it is. */
+function pushPlanOf(id: string, o: PushResult): PushPlan {
+  const s = summary(id);
+  if (!s) return { skip: null, branch: o.branch, remote: o.remote, setUpstream: o.setUpstream, upstream: null, ahead: 0, retargetedFrom: null, target: null, targetExists: false };
+  const refs = cachedRefs(id);
+  return planPush({ branch: s.branch, upstream: s.upstream ?? null, ahead: s.ahead, local: refs?.local, refs }, o);
 }
 
 /**
@@ -604,19 +617,14 @@ export interface PushOptions {
 export async function push(repoIds: RepoIds, opts: PushOptions = {}): Promise<BatchResult> {
   const ids = toIds(repoIds);
   let o: PushResult = { remote: opts.remote ?? null, branch: opts.branch ?? null, force: opts.force ?? false, setUpstream: opts.setUpstream ?? false, tags: opts.tags ?? false };
-  if (opts.ask ?? true) {
+  if ((opts.ask ?? true) && !opts.auto) {
     const r = await showDialog("push", { repoIds: ids, branch: opts.branch ?? undefined });
     if (!r) return emptyResult(true);
     o = r;
   }
   // a non-HEAD branch is judged by its own upstream/ahead, which only the refs know
   await ensureRefs(ids);
-  const planOf = (id: string) => {
-    const s = summary(id);
-    if (!s) return { skip: null, branch: o.branch, remote: o.remote, setUpstream: o.setUpstream, upstream: null, ahead: 0, retargetedFrom: null, target: null, targetExists: false };
-    const refs = cachedRefs(id);
-    return planPush({ branch: s.branch, upstream: s.upstream ?? null, ahead: s.ahead, local: refs?.local, refs }, o);
-  };
+  const planOf = (id: string) => pushPlanOf(id, o);
   const pushed = new Map<string, number>();
   const retargeted = new Map<string, string>();
   return runBatch({
@@ -630,7 +638,8 @@ export async function push(repoIds: RepoIds, opts: PushOptions = {}): Promise<Ba
       pushed.set(id, plan.ahead);
       // the branch tracked a differently named upstream: it goes to <remote>/<branch> and tracks that from now on
       if (plan.retargetedFrom && plan.branch && plan.target) retargeted.set(id, `${plan.branch} to ${plan.targetExists ? "" : "new "}${plan.target} (it tracked ${plan.retargetedFrom})`);
-      return api.push(id, { remote: plan.remote, branch: plan.branch, force: o.force, setUpstream: plan.setUpstream, tags: o.tags });
+      const remote = plan.remote ?? (opts.auto ? autoRemote(plan, cachedRefs(id)).remote : null);
+      return api.push(id, { remote, branch: plan.branch, force: o.force, setUpstream: plan.setUpstream, tags: o.tags });
     },
     body: (r) => {
       const n = r.ok.reduce((sum, id) => sum + (pushed.get(id) ?? 0), 0);
@@ -639,6 +648,24 @@ export async function push(repoIds: RepoIds, opts: PushOptions = {}): Promise<Ba
       return n > 0 ? `${plural(n, "commit")} pushed${r.skipped.length ? `. ${r.skipped.length} skipped.` : "."}` : undefined;
     },
   });
+}
+
+/**
+ * The push of "Commit and Push": no dialog, the user already chose to push. Each repo pushes its current branch to its
+ * upstream; without one, to `origin` (or the only remote) and sets the upstream. Credential prompts, progress and toasts
+ * are those of `push`. The summaries are reloaded first: the commit just moved `ahead`, and a stale 0 would skip the push.
+ * Only a repo with several remotes, none of them `origin`, and no upstream still opens the push dialog (nothing to decide it by).
+ */
+export async function pushAfterCommit(repoIds: RepoIds): Promise<BatchResult> {
+  const ids = toIds(repoIds);
+  await refreshSummaries(ids);
+  await ensureRefs(ids);
+  const none: PushResult = { remote: null, branch: null, force: false, setUpstream: false, tags: false };
+  const undecided = ids.filter((id) => autoRemote(pushPlanOf(id, none), cachedRefs(id)).ask);
+  const direct = ids.filter((id) => !undecided.includes(id));
+  const r = direct.length > 0 ? await push(direct, { auto: true }) : emptyResult();
+  if (undecided.length > 0) await push(undecided);
+  return r;
 }
 
 // ---------------------------------------------------------------- stash and tags
@@ -779,6 +806,38 @@ export function commit(repoIds: RepoIds, message: string, opts: { amend?: boolea
     body: () => subject,
     progress: `Committing in ${plural(ids.length, "repository", "repositories")}`,
   });
+}
+
+export interface CommitFileResult {
+  committed: boolean;
+  /** Only with `opts.push`: the push ran and succeeded. */
+  pushed: boolean;
+}
+
+/**
+ * Commits one file of one repo and nothing else (the commit bar of the quick editor) with a path-limited commit
+ * (`git commit --only`), so other files that are staged stay staged. There is no separate stage step: git commits the
+ * worktree content of a tracked file as it is, and the backend adds a new file itself (and unstages it again when the
+ * commit fails), so a failed commit leaves the index as it was. A staged rename is committed with both its paths.
+ * With `opts.push` the current
+ * branch is pushed right after, without the push dialog (a branch without an upstream is pushed with `-u`).
+ * Errors and the success of each step show as toasts; the result says what happened.
+ */
+export async function commitFile(repoId: string, path: string, message: string, opts: { push?: boolean; signOff?: boolean } = {}): Promise<CommitFileResult> {
+  const subject = firstLine(message, 100);
+  const r = await runBatch({
+    verb: "commit",
+    past: "Committed",
+    repoIds: [repoId],
+    run: () => api.commitPaths(repoId, message, [path], opts.signOff ?? false),
+    body: () => subject,
+  });
+  if (r.ok.length === 0) return { committed: false, pushed: false };
+  if (!opts.push) return { committed: true, pushed: false };
+  // the push plan reads ahead / upstream from the summary: wait for the one that includes the new commit
+  await refreshSummaries([repoId]);
+  const p = await push([repoId], { ask: false });
+  return { committed: true, pushed: p.ok.length > 0 };
 }
 
 // ---------------------------------------------------------------- clone
@@ -946,6 +1005,12 @@ export async function openIgnoreTemplates(repoId: string, target?: IgnoreTarget)
 export async function editFile(repoId: string, path: string): Promise<void> {
   if (!repoById(repoId)) return;
   await showDialog("quickEdit", { repoId, path });
+}
+
+/** Opens the history of one file (dialog "fileHistory"): every commit that touched it, renames included, and its diff. Without `path` the dialog starts with the file picker. */
+export async function fileHistory(repoId: string, path?: string): Promise<void> {
+  if (!repoById(repoId)) return;
+  await showDialog("fileHistory", path ? { repoId, path } : { repoId });
 }
 
 /** Renames a project (dialog "renameProject"; the active project when no id is given). The sidebar card renames in place instead. */

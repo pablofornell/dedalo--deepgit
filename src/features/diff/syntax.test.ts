@@ -10,7 +10,7 @@ describe("languageFor", () => {
     expect(languageFor("x.tsx")).toBe("ts");
     expect(languageFor("Cargo.toml")).toBe("toml");
     expect(languageFor("a/.github/ci.yml")).toBe("yaml");
-    expect(languageFor("Makefile")).toBe("sh");
+    expect(languageFor("Makefile")).toBe("make");
     expect(languageFor("photo.png")).toBeNull();
     expect(languageFor("LICENSE")).toBeNull();
   });

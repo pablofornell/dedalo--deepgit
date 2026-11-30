@@ -7,7 +7,7 @@ import { For, type JSX, Show, createEffect, createMemo, createResource, createSi
 import * as api from "../../api/tauri";
 import type { RepoStateKind, WorkingTree } from "../../api/types";
 import {
-  Button, HeaderSlot, Icon, SegmentedControl, Splitter, copyText, joinRepoPath, loadSplitSize, openContextMenu, plural,
+  Button, HeaderSlot, Icon, IconButton, SegmentedControl, Splitter, copyText, joinRepoPath, loadSplitSize, openContextMenu, plural,
   type MenuItem, type VirtualListApi,
 } from "../../components/ui";
 import * as actions from "../../state/actions";
@@ -21,7 +21,7 @@ import { changesRepoId, changesScopeRepos, fileFor, mainTab, selectFile, setChan
 import { isRepoFilterActive, projectRepos, repoById, summary } from "../../state/workspace";
 import { CommitBox, DEFAULT_HEIGHT, type CommitTarget } from "./CommitBox";
 import {
-  PANES, PANE_TITLE, buildRows, isSelectableKey, nearestSurvivor, paneOfKey, rangeKeys, repoIdOfKey, rowItems, sectionFiles, selectedItems, stashFilesOf,
+  PANES, PANE_TITLE, allDirKeys, allFileKeys, collapsedAncestorKey, allDirsCollapsed, buildRows, collapseDirs, expandDirs, isSelectableKey, nearestSurvivor, paneOfKey, rangeKeys, repoIdOfKey, rowItems, sectionFiles, selectedItems, stashFilesOf,
   type FileItem, type Pane, type Row, type Section, type ViewMode,
 } from "./model";
 import { cssPx, isCompact, stagedHeight } from "./layout";
@@ -129,6 +129,12 @@ export function ChangesView(): JSX.Element {
       if (!next.delete(key)) next.add(key);
       return next;
     });
+
+  /** Every folder of both zones, whatever is collapsed (the "Collapse all folders" button acts on these). */
+  const dirKeys = createMemo(() => allDirKeys(scope().flatMap((r) => (trees()[r.id] ? [{ repoId: r.id, wt: trees()[r.id] }] : [])), mode()));
+  const foldersCollapsed = () => allDirsCollapsed(collapsed(), dirKeys());
+  /** Collapses every folder; when all are collapsed already, opens them all. Repo and section rows keep their state. */
+  const toggleAllFolders = () => setCollapsed((c) => (allDirsCollapsed(c, dirKeys()) ? expandDirs(c) : collapseDirs(c, dirKeys())));
 
   // ------------------------------------------------------------ selection
 
@@ -240,15 +246,27 @@ export function ChangesView(): JSX.Element {
     }
   };
 
-  /** A reload moved or removed rows: drop vanished keys and move the cursor to the nearest surviving file. */
+  /** Files that exist now, shown or not: a row that is missing from the list but exists is hidden by a collapsed folder, not gone. */
+  const existing = createMemo(() => allFileKeys(scope().flatMap((r) => (trees()[r.id] ? [{ repoId: r.id, wt: trees()[r.id] }] : []))));
+  const dirKeySet = createMemo(() => new Set(dirKeys()));
+
+  /** A reload moved or removed rows: drop vanished keys and move the cursor to the nearest surviving file. A row that a collapse
+   *  only hid keeps its selection, and the cursor goes to the collapsed folder that hides it (the diff stays on the file). */
   createEffect(
     on(rows, (cur, prev) => {
       if (!prev) return;
       const alive = new Set(cur.map((r) => r.key));
+      const folded = (k: string): string | null => (alive.has(k) || !(existing().has(k) || dirKeySet().has(k)) ? null : collapsedAncestorKey(k, cur, collapsed()));
       const sel = selected();
-      const kept = [...sel].filter((k) => alive.has(k));
+      const kept = [...sel].filter((k) => alive.has(k) || folded(k) !== null);
       const c = cursor();
-      const cursorLost = c !== null && !alive.has(c);
+      const hiddenCursor = c !== null ? folded(c) : null;
+      if (hiddenCursor !== null) {
+        setCursor(hiddenCursor);
+        const a = anchor();
+        if (a !== null && !alive.has(a)) setAnchor(hiddenCursor);
+      }
+      const cursorLost = c !== null && !alive.has(c) && hiddenCursor === null;
       if (kept.length !== sel.size || cursorLost) {
         if (kept.length === 0 && c !== null && sel.size > 0) {
           const repoId = repoIdOfKey(c);
@@ -358,6 +376,10 @@ export function ChangesView(): JSX.Element {
       if (row.kind === "file" && list.length === 1 && row.section !== "conflicts") {
         const gone = row.file.status === "deleted";
         menu.push({ label: "Edit file", icon: "edit", disabled: gone, tooltip: gone ? "The file is deleted from the working tree." : undefined, onSelect: () => void actions.editFile(row.repoId, row.file.path) });
+        const noHistory = row.file.status === "untracked" || row.file.status === "added";
+        // a staged rename is asked under the name the file has at HEAD
+        const historyPath = row.section === "staged" && row.file.status === "renamed" && row.file.oldPath ? row.file.oldPath : row.file.path;
+        menu.push({ label: "File history", icon: "log", disabled: noHistory, tooltip: noHistory ? "The file is new: no commit has it yet." : undefined, onSelect: () => void actions.fileHistory(row.repoId, historyPath) });
       }
       menu.push({ separator: true });
       const dis = discardable(list);
@@ -666,6 +688,12 @@ export function ChangesView(): JSX.Element {
     <div class="dg-changes" ref={root}>
       <HeaderSlot name="main">
         <Show when={active()}>
+          <IconButton
+            icon={foldersCollapsed() ? "expand" : "collapse"}
+            label={mode() === "flat" ? "Collapse all folders (tree layout only)" : foldersCollapsed() ? "Expand all folders" : "Collapse all folders"}
+            disabled={dirKeys().length === 0}
+            onClick={toggleAllFolders}
+          />
           <SegmentedControl<ViewMode>
             label="File layout"
             value={mode()}

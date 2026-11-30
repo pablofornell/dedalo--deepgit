@@ -31,6 +31,26 @@ const LANGUAGE_NAMES: Record<Lang, string> = {
   java: "Java",
   kt: "Kotlin",
   sh: "Shell",
+  c: "C",
+  cpp: "C++",
+  cs: "C#",
+  groovy: "Groovy / Gradle",
+  ruby: "Ruby",
+  php: "PHP",
+  swift: "Swift",
+  lua: "Lua",
+  ps: "PowerShell",
+  bat: "Batch",
+  docker: "Dockerfile",
+  make: "Makefile",
+  hcl: "HCL / Terraform",
+  scss: "SCSS / Less",
+  properties: "Properties",
+  ini: "INI / Config",
+  env: "Environment file",
+  xml: "XML",
+  html: "HTML",
+  text: "Plain text",
 };
 
 /** Returns the name of the language that the syntax colours use for `path`, or "Plain text" when there is none. */
@@ -42,4 +62,36 @@ export function languageLabel(path: string): string {
 /** Returns the label of the line separator of `content`, as the footer shows it. */
 export function lineEndLabel(content: string): "CRLF" | "LF" {
   return lineSeparatorOf(content) === "\r\n" ? "CRLF" : "LF";
+}
+
+/** What the commit bar of the quick editor needs to know to decide whether it can commit. */
+export interface CommitState {
+  message: string;
+  /** A save or a commit is running. */
+  busy: boolean;
+  /** The text in the editor differs from the file on disk. */
+  dirty: boolean;
+  /** The file has changes in git (staged, unstaged or untracked) when the editor read it. */
+  changedInGit: boolean;
+  /** Conflict markers are left in the text. */
+  conflicts: number;
+  /** `RepoStateKind` of the repository ("clean", "merging", "rebasing"...). Undefined while unknown. */
+  repoState?: string;
+  /** Current branch, null on a detached HEAD, undefined while unknown. */
+  branch?: string | null;
+}
+
+/** Why the bar cannot commit now (shown as the tooltip of the disabled buttons), or null when it can. */
+export function commitBlocker(s: CommitState): string | null {
+  if (s.busy) return "A save or a commit is running.";
+  if (s.repoState && s.repoState !== "clean") return "A merge, rebase or similar operation is in progress. Finish it in Local changes first: one file cannot be committed during it.";
+  if (s.conflicts > 0) return "Resolve the conflict markers in the text first.";
+  if (s.message.trim().length === 0) return "Write a commit message first.";
+  if (!s.dirty && !s.changedInGit) return "This file has no changes to commit.";
+  return null;
+}
+
+/** Why "Commit & push" cannot push (a detached HEAD has no branch), or null. */
+export function pushBlocker(s: Pick<CommitState, "branch">): string | null {
+  return s.branch === null ? "HEAD is detached: there is no branch to push." : null;
 }

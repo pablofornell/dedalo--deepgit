@@ -14,7 +14,7 @@
  */
 import type {
   ApiErrorShape, AuthNotice, AuthPrompt, CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, ConflictEntry, ConflictSide, ConflictVersions,
-  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileImages, FileList, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
+  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileHistory, FileImages, FileList, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
   ResetMode, StashUntracked, TextFile, Workspace, WorkingTree,
 } from "./types";
 
@@ -115,6 +115,11 @@ export const fileContent = (repoId: string, rev: string | null, path: string) =>
 export const lastCommitMessage = (repoId: string) => invoke<string>("last_commit_message", { repoId });
 /** Tracked and untracked files of the worktree, without the ignored ones (those come apart in `ignored`). Sorted by path. */
 export const listFiles = (repoId: string) => invoke<FileList>("list_files", { repoId });
+/**
+ * The commits of the current branch that touched one file, newest first, following renames (`git log --follow`).
+ * `limit` 0 is the default page (200, at most 1000); the next page is `skip + entries.length`. A path git does not know has no entries.
+ */
+export const fileHistory = (repoId: string, path: string, skip = 0, limit = 0) => invoke<FileHistory>("file_history", { repoId, path, skip, limit });
 /** A worktree file as text (2 MiB at most). Binary and too large files give empty content and a flag. */
 export const readTextFile = (repoId: string, path: string) => invoke<TextFile>("read_text_file", { repoId, path });
 /** The text of `.gitignore` (repo root), `.git/info/exclude` or the global ignore file (empty when the file does not exist), its path, and `core.ignorecase` of the repo. */
@@ -164,6 +169,9 @@ export const appendIgnoreBlocks = (repoId: string, target: IgnoreTarget, blocks:
 /** `signOff` adds a `Signed-off-by` trailer (`--signoff`); the backend does not add it twice. */
 export const commit = (repoId: string, message: string, amend = false, signOff = false) =>
   invoke<OpResult>("commit", { repoId, message, amend, signOff });
+/** Commits only `paths` (`git commit --only`): other staged files stay staged. The paths must be known to git (stage a new file first). */
+export const commitPaths = (repoId: string, message: string, paths: string[], signOff = false) =>
+  invoke<OpResult>("commit_paths", { repoId, message, signOff, paths });
 /** A remote branch target + `newBranch` creates a tracking branch. */
 export const checkout = (repoId: string, target: string, newBranch: string | null = null) => invoke<OpResult>("checkout", { repoId, target, newBranch });
 export const branchCreate = (repoId: string, name: string, startPoint: string, checkout: boolean) =>

@@ -23,7 +23,7 @@ import { validateRefName } from "../features/dialogs/refname";
 import { acceptedTextOf, entryOf, genericConflicts, currentOids, hasStage, isTextConflict, markerLabels, sideStages, versionsOf, worktreeTextOf, type MockConflict } from "./mockConflicts";
 import type {
   CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, CommitRow, ConflictEntry, ConflictLabels, ConflictVersions, ConsoleEntry, DiffSpec,
-  FileChange, FileDiff, FileImages, GraphRow, IgnoreBlock, IgnoreFile, IgnoreTarget, LocalBranch, LogQuery, LogSessionInfo, MergeMode, MergeOpts, OpResult, Project, RefLabel, Refs, RepoChanged, RepoInfo,
+  FileChange, FileDiff, FileHistory, FileImages, GraphRow, IgnoreBlock, IgnoreFile, IgnoreTarget, LocalBranch, LogQuery, LogSessionInfo, MergeMode, MergeOpts, OpResult, Project, RefLabel, Refs, RepoChanged, RepoInfo,
   RepoSummary, ResetMode, Workspace, WorkingTree,
 } from "./types";
 import { ERR_BARE_REPOSITORY, ERR_DEEP_REPOSITORY, ERR_INSIDE_GIT_DIR, ERR_NO_REPOSITORY, type InitInfo } from "./types";
@@ -561,6 +561,29 @@ function fileDiff(repo: MockRepo, spec: DiffSpec, path: string, oldPath: string 
   return buildFileDiff(path, oldPath, seed, status, context);
 }
 
+/** `git log --follow` of one path: the commits of HEAD (newest first) that touch it, the path moving back through renames. */
+function fileHistory(repo: MockRepo, path: string, skip: number, limit: number): FileHistory {
+  const page = Math.min(limit > 0 ? limit : 200, 1000);
+  const commits = [...ancestors(repo, repo.head.oid)]
+    .map((oid) => repo.byOid.get(oid))
+    .filter((c): c is MockCommit => c !== undefined)
+    .sort((a, b) => b.time - a.time || b.seq - a.seq);
+  const all: FileHistory["entries"] = [];
+  let current = path;
+  for (const c of commits) {
+    const f = commitFiles(repo, c).find((x) => x.path === current);
+    if (!f) continue;
+    const author = personOf(c.person, c.time - (hashStr(c.oid) % 6 === 0 ? 1800 : 0));
+    all.push({
+      oid: c.oid, shortOid: c.oid.slice(0, 7), authorName: author.name, authorEmail: author.email, authorTime: author.time,
+      subject: c.subject, status: f.status, path: f.path, oldPath: f.oldPath,
+    });
+    if (f.status === "renamed" && f.oldPath) current = f.oldPath;
+  }
+  const entries = all.slice(skip, skip + page);
+  return { entries, hasMore: all.length > skip + page };
+}
+
 function fileImages(repo: MockRepo, spec: DiffSpec, path: string, oldPath: string | null): FileImages {
   const { status, seed } = diffSide(repo, spec, path);
   return mockFileImages(path, oldPath, seed, status);
@@ -883,6 +906,15 @@ const handlers: Record<string, Handler> = {
     c.git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
     return listFiles(repo.worktree, repo.ignored);
   },
+  file_history: (a, c) => {
+    const repo = repoOf(a.repoId);
+    const path = stringArg(a, "path", "file_history").replace(/\/+$/, "");
+    const bad = filePathError(path);
+    if (bad) fail(bad);
+    c.git(repo, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]);
+    c.git(repo, ["--literal-pathspecs", "log", "--follow", "-z", "-M", "--name-status", "--no-color", "--max-count=201", `--skip=${num(a.skip)}`, "HEAD", "--", path]);
+    return fileHistory(repo, path, num(a.skip), num(a.limit));
+  },
   read_text_file: (a) => {
     const repo = repoOf(a.repoId);
     const path = stringArg(a, "path", "read_text_file");
@@ -1051,6 +1083,27 @@ const handlers: Record<string, Handler> = {
     c.git(repo, ["commit", ...(amend ? ["--amend"] : []), ...(signOff ? ["--signoff"] : []), "-m", subject], { stdout: `[${repo.head.branch ?? "HEAD detached"} ${short(commit.oid)}] ${subject}\n ${n}\n` });
     emitChanged(repo);
     return ok(`[${repo.head.branch ?? "HEAD"} ${short(commit.oid)}] ${subject}\n ${n}`);
+  },
+  commit_paths: (a, c) => {
+    const repo = repoOf(a.repoId);
+    const paths = strs(a.paths);
+    if (paths.length === 0) fail("no files to commit");
+    let message = str(a.message).trim();
+    if (!message) fail("Aborting commit due to empty commit message.", "Aborting commit due to empty commit message.");
+    if (repo.state !== "clean" || pendingMerges.has(repo)) fail("fatal: cannot do a partial commit during a merge.", "fatal: cannot do a partial commit during a merge.");
+    const inPaths = (f: FileChange) => paths.includes(f.path);
+    // like the backend: the worktree content of tracked paths, and untracked files are added first
+    if (!repo.wt.staged.some(inPaths) && !repo.wt.unstaged.some(inPaths)) fail("nothing to commit", "error: pathspec did not match any file(s) known to git");
+    const signOff = bool(a.signOff) && !hasLine(message, SIGNOFF);
+    if (signOff) message = withTrailer(message, SIGNOFF);
+    const [subject, ...rest] = message.split("\n");
+    const commit = makeCommit(repo, repo.head.oid ? [repo.head.oid] : [], subject, rest.join("\n").trim());
+    advanceHead(repo, commit.oid);
+    repo.wt.staged = repo.wt.staged.filter((f) => !inPaths(f));
+    repo.wt.unstaged = repo.wt.unstaged.filter((f) => !inPaths(f));
+    c.git(repo, ["commit", "--only", ...(signOff ? ["--signoff"] : []), "-m", subject, "--", ...paths], { stdout: `[${repo.head.branch ?? "HEAD detached"} ${short(commit.oid)}] ${subject}\n` });
+    emitChanged(repo);
+    return ok(`[${repo.head.branch ?? "HEAD"} ${short(commit.oid)}] ${subject}`);
   },
 
   // ---- branches

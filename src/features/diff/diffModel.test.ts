@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { DiffLine, FileDiff, Hunk } from "../../api/types";
 import { buildHunks } from "../../api/mockDiff";
-import { buildItems, cellWords, countLines, isWhitespaceOnly, statusOf, toSideBySide, toUnified, usableFull, type Item } from "./diffModel";
+import { buildItems, cellWords, countLines, isWhitespaceOnly, sideText, statusOf, toSideBySide, toUnified, unifiedText, usableFull, type Item } from "./diffModel";
 
 const lines = (n: number, prefix = "line") => Array.from({ length: n }, (_, i) => `${prefix} ${i + 1}`);
 const diffOf = (a: string[], b: string[], context = 3): FileDiff => ({ path: "f.rs", oldPath: null, binary: false, hunks: buildHunks(a, b, context), tooLarge: false });
@@ -149,5 +149,21 @@ describe("helpers", () => {
     expect(isWhitespaceOnly(diffOf(["a  b"], ["a b"]))).toBe(true);
     expect(isWhitespaceOnly(diffOf(["a b"], ["a c"]))).toBe(false);
     expect(isWhitespaceOnly(diffOf(["a"], ["a"]))).toBe(false);
+  });
+});
+
+describe("copy text", () => {
+  const d = diffOf(["a", "b", "c"], ["a", "B", "c", "d"]);
+  it("gives each side of the side-by-side layout without the filler of the other", () => {
+    const rows = toSideBySide(buildItems(d, null, opts)).rows;
+    expect(sideText(rows, "l")).toBe("a\nb\nc");
+    expect(sideText(rows, "r")).toBe("a\nB\nc\nd");
+  });
+  it("gives every line of the unified layout, deleted and added, without hunk headers", () => {
+    expect(unifiedText(toUnified(buildItems(d, null, opts)).rows)).toBe("a\nb\nB\nc\nd");
+  });
+  it("is empty without lines", () => {
+    expect(sideText([], "l")).toBe("");
+    expect(unifiedText([])).toBe("");
   });
 });

@@ -26,6 +26,17 @@
 .dg-qe-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--dg-space-5); color: var(--dg-text-muted); text-align: center; padding: var(--dg-space-7); }
 .dg-qe-body .dg-empty { flex: 1; }
 
+/* ---- commit bar: branch, one-line message, Commit and Commit & push. A fixed height, so the editor does not move when a button enables. */
+.dg-qe-commit {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-4); height: calc(40 * var(--dg-u)); padding: 0 var(--dg-space-6);
+  border-top: 1px solid var(--dg-island-header-border); background: var(--dg-island-bg);
+}
+.dg-qe-commit-branch { flex: 0 1 auto; min-width: 0; max-width: calc(190 * var(--dg-u)); display: inline-flex; align-items: center; gap: var(--dg-space-2); color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium); }
+.dg-qe-commit-branch .dg-icon { flex: none; }
+.dg-qe-commit-branch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-qe-commit-field { flex: 1; min-width: calc(120 * var(--dg-u)); }
+.dg-qe-commit .dg-btn { flex: none; }
+
 /* ---- footer */
 .dg-qe-foot { flex: none; display: flex; align-items: center; gap: var(--dg-space-4); height: 48px; padding: 0 var(--dg-space-6); border-top: 1px solid var(--dg-island-header-border); }
 .dg-qe-meta { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--dg-space-6); color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium); font-variant-numeric: tabular-nums; white-space: nowrap; }

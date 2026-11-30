@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { FileChange, WorkingTree } from "../../api/types";
 import {
-  buildRows, buildTree, commitLabel, dirKey, fileKey, groupByRepo, nearestSurvivor, paneOfKey, rangeKeys, repoKey, rowItems, sectionKey,
+  allDirKeys, allDirsCollapsed, allFileKeys, buildRows, collapsedAncestorKey, buildTree, collapseDirs, commitLabel, expandDirs, dirKey, fileKey, groupByRepo, nearestSurvivor, paneOfKey, rangeKeys, repoKey, rowItems, sectionKey,
   selectedItems, stashFilesOf, subjectLength, type Row,
 } from "./model";
 
@@ -168,5 +168,82 @@ describe("commit message helpers", () => {
     expect(commitLabel(3, false)).toBe("Commit in 3 repos");
     expect(commitLabel(1, true)).toBe("Amend commit");
     expect(commitLabel(2, true)).toBe("Amend commit in 2 repos");
+  });
+});
+
+describe("collapse all folders", () => {
+  const repos = [{ repoId: "r1", wt: wt(["src/a/x.ts", "top.ts"], ["src/a/y.ts", "src/b/z.ts", "docs/m/n/o.md"]) }];
+
+  it("lists the folders of both zones and none in the flat layout", () => {
+    expect(allDirKeys(repos, "tree").sort()).toEqual([
+      dirKey("r1", "staged", "src/a"),
+      dirKey("r1", "unstaged", "docs/m/n"),
+      dirKey("r1", "unstaged", "src"),
+      dirKey("r1", "unstaged", "src/a"),
+      dirKey("r1", "unstaged", "src/b"),
+    ].sort());
+    expect(allDirKeys(repos, "flat")).toEqual([]);
+  });
+
+  it("includes nested folders that sit under a collapsed parent", () => {
+    expect(allDirKeys(repos, "tree")).toContain(dirKey("r1", "unstaged", "src/b"));
+  });
+
+  it("collapses every folder, so only the top level rows remain", () => {
+    const keys = allDirKeys(repos, "tree");
+    const collapsed = collapseDirs(new Set<string>(), keys);
+    expect(allDirsCollapsed(collapsed, keys)).toBe(true);
+    const rows = buildRows({ repos, grouped: false, mode: "tree", collapsed, pane: "work" });
+    expect(rows.map((r) => r.kind)).toEqual(["dir", "dir"]);
+  });
+
+  it("expands every folder but keeps repo and section state", () => {
+    const keep = [repoKey("r1"), sectionKey("r1", "conflicts")];
+    const collapsed = expandDirs(new Set([...keep, dirKey("r1", "unstaged", "src"), dirKey("r2", "staged", "old")]));
+    expect([...collapsed].sort()).toEqual([...keep].sort());
+  });
+
+  it("is not 'all collapsed' while a folder is open, or without folders", () => {
+    const keys = allDirKeys(repos, "tree");
+    expect(allDirsCollapsed(new Set(keys.slice(1)), keys)).toBe(false);
+    expect(allDirsCollapsed(new Set<string>(), [])).toBe(false);
+  });
+});
+
+describe("collapsedAncestorKey", () => {
+  const repos = [{ repoId: "r1", wt: wt(["top.ts"], ["src/a/x.ts", "src/a/y.ts", "src/b/z.ts", "root.ts"], ["c.ts"]) }];
+  const rowsOf = (collapsed: Set<string>, grouped = false) => buildRows({ repos, grouped, mode: "tree", collapsed });
+
+  it("points at the collapsed folder that hides a file", () => {
+    const collapsed = collapseDirs(new Set<string>(), allDirKeys(repos, "tree"));
+    const rows = rowsOf(collapsed);
+    expect(rows.some((r) => r.key === fileKey("r1", "unstaged", "src/a/x.ts"))).toBe(false);
+    expect(collapsedAncestorKey(fileKey("r1", "unstaged", "src/a/x.ts"), rows, collapsed)).toBe(dirKey("r1", "unstaged", "src"));
+  });
+
+  it("points at the nearest collapsed folder when only an inner one is collapsed", () => {
+    const collapsed = new Set([dirKey("r1", "unstaged", "src/a")]);
+    expect(collapsedAncestorKey(fileKey("r1", "unstaged", "src/a/y.ts"), rowsOf(collapsed), collapsed)).toBe(dirKey("r1", "unstaged", "src/a"));
+  });
+
+  it("does not mix sections or similar names, and is null for a visible row", () => {
+    const collapsed = new Set([dirKey("r1", "unstaged", "src/a")]);
+    const rows = rowsOf(collapsed);
+    expect(collapsedAncestorKey(fileKey("r1", "unstaged", "src/ab/x.ts"), rows, collapsed)).toBeNull();
+    expect(collapsedAncestorKey(fileKey("r1", "staged", "src/a/x.ts"), rows, collapsed)).toBeNull();
+    expect(collapsedAncestorKey(fileKey("r1", "unstaged", "root.ts"), rows, collapsed)).toBeNull();
+  });
+
+  it("falls back to a collapsed section header or repo row", () => {
+    const sec = new Set([sectionKey("r1", "conflicts")]);
+    expect(collapsedAncestorKey(fileKey("r1", "conflicts", "c.ts"), rowsOf(sec), sec)).toBe(sectionKey("r1", "conflicts"));
+    const repo = new Set([repoKey("r1")]);
+    expect(collapsedAncestorKey(fileKey("r1", "unstaged", "root.ts"), rowsOf(repo, true), repo)).toBe(repoKey("r1"));
+  });
+
+  it("lists the files that exist in every section", () => {
+    expect([...allFileKeys(repos)].sort()).toEqual(
+      [fileKey("r1", "staged", "top.ts"), fileKey("r1", "conflicts", "c.ts"), ...["src/a/x.ts", "src/a/y.ts", "src/b/z.ts", "root.ts"].map((p) => fileKey("r1", "unstaged", p))].sort(),
+    );
   });
 });
