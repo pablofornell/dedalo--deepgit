@@ -1,6 +1,7 @@
 import { type Accessor, For, type JSX, Show, createMemo, createSignal } from "solid-js";
 import { cssPx } from "../../state/metrics";
 import { Icon } from "./Icon";
+import { isChevronEvent, withExpanded } from "./treeExpand";
 import { VirtualList, type VirtualListApi } from "./VirtualList";
 
 export interface TreeRowInfo {
@@ -93,12 +94,7 @@ export function Tree<T>(props: TreeProps<T>): JSX.Element {
     return id == null ? -1 : flat().findIndex((f) => f.id === id);
   };
 
-  const setExpanded = (id: string, on: boolean) => {
-    const next = new Set(props.expanded);
-    if (on) next.add(id);
-    else next.delete(id);
-    props.onExpandedChange(next);
-  };
+  const setExpanded = (id: string, on: boolean) => props.onExpandedChange(withExpanded(props.expanded, id, on));
 
   const selectAt = (i: number) => {
     const f = flat()[i];
@@ -171,7 +167,13 @@ export function Tree<T>(props: TreeProps<T>): JSX.Element {
                     props.onSelect?.(row().node, row().id);
                     props.onRowClick?.(row().node, row().id);
                   }}
-                  onDblClick={() => (props.onActivate ? props.onActivate(row().node, row().id) : toggle())}
+                  onDblClick={(e) => {
+                    // Two quick clicks on the chevron already toggled twice; the double-click would toggle a third time
+                    // (open again, or close again), so closing a row took several clicks.
+                    if (isChevronEvent(e.target)) return;
+                    if (props.onActivate) props.onActivate(row().node, row().id);
+                    else toggle();
+                  }}
                   onContextMenu={(e) => props.onContextMenu?.(row().node, e)}
                 >
                   <Show when={(props.guides ?? true) && row().depth > 0}>

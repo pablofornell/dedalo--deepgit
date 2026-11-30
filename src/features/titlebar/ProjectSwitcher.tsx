@@ -4,7 +4,7 @@ import { Icon, initials, openMenu, plural, toast, type MenuItem } from "../../co
 import * as actions from "../../state/actions";
 import { confirmAction } from "../../state/dialogs";
 import { register } from "../../state/keymap";
-import { activeProject, addProject, removeProject, rescanProject, setActiveProject, sortedProjects } from "../../state/workspace";
+import { activeProject, addProject, removeProject, rescanProjectNotify, setActiveProject, sortedProjects } from "../../state/workspace";
 import * as api from "../../api/tauri";
 
 export function ProjectSwitcher(): JSX.Element {
@@ -19,12 +19,11 @@ export function ProjectSwitcher(): JSX.Element {
     }
   };
 
-  const rescan = async (id: string, name: string) => {
+  const switchTo = async (id: string, name: string) => {
     try {
-      await rescanProject(id);
-      toast({ kind: "success", title: `Rescanned ${name}` });
+      await setActiveProject(id);
     } catch (e) {
-      toast({ kind: "error", title: api.toApiError(e).message || `Could not rescan ${name}` });
+      toast({ kind: "error", title: api.toApiError(e).message || `Could not open ${name}` });
     }
   };
 
@@ -53,7 +52,7 @@ export function ProjectSwitcher(): JSX.Element {
         shortcut: plural(p.repos.length, "repo"),
         checked: p.id === active?.id,
         tooltip: `${p.name}\n${p.path}`,
-        onSelect: () => void setActiveProject(p.id),
+        onSelect: () => void switchTo(p.id, p.name),
         onRename: () => void actions.renameProject(p.id),
         trailingAction: { icon: "delete", label: "Remove from list", onSelect: () => void remove(p.id, p.name) },
       });
@@ -66,7 +65,7 @@ export function ProjectSwitcher(): JSX.Element {
     if (active) {
       list.push(
         { label: `Rename ${active.name}…`, icon: "rename", shortcut: "F2", tooltip: "F2 on a project above renames that project", onSelect: () => void actions.renameProject(active.id), onRename: () => void actions.renameProject(active.id) },
-        { label: `Rescan ${active.name}`, icon: "refresh", onSelect: () => void rescan(active.id, active.name) },
+        { label: `Rescan ${active.name}`, icon: "refresh", onSelect: () => void rescanProjectNotify(active.id) },
         { label: `Remove ${active.name}…`, icon: "delete", danger: true, onSelect: () => void remove(active.id, active.name) },
       );
     }

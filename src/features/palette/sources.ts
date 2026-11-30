@@ -13,7 +13,7 @@ import { cachedRefs, repoRefs } from "../../state/refs";
 import { jumpToCommit, selectFile, selectedCommit, selectedFile, setChangesRepoId, setMainTab, setSelectedCommit } from "../../state/selection";
 import { resolvedTheme, settings, setSetting } from "../../state/settings";
 import {
-  activeProject, addProject, focusedRepo, projectRepos, rescanProject, selectAllRepos, selectOnlyRepo,
+  activeProject, addProject, focusedRepo, projectRepos, rescanProjectNotify, selectAllRepos, selectOnlyRepo,
   selectedRepoIds, setFocusedRepoId, summary, toggleRepo,
 } from "../../state/workspace";
 
@@ -35,7 +35,7 @@ const EXTRAS: ExtraAction[] = [
   { key: "x.addProject", title: "Add project…", icon: "plus", group: "Project", run: () => void addProject() },
   { key: "x.clone", title: "Clone repository…", icon: "repo", group: "Project", run: () => void actions.cloneRepository() },
   { key: "x.renameProject", title: "Rename project…", icon: "rename", group: "Project", run: () => void actions.renameProject() },
-  { key: "x.rescan", title: "Rescan project for repositories", icon: "refresh", group: "Project", run: () => { const p = activeProject(); if (p) void rescanProject(p.id); } },
+  { key: "x.rescan", title: "Rescan project for repositories", icon: "refresh", group: "Project", run: () => { const p = activeProject(); if (p) void rescanProjectNotify(p.id); } },
   { key: "x.about", title: "About DeepGit", icon: "info", group: "App", run: () => void showDialog("about", {}) },
   {
     key: "x.editFile", title: "Edit the selected file…", icon: "edit", group: "File",

@@ -116,3 +116,103 @@ fn not_found_reason_agrees_with_what_a_scan_finds() {
         None
     );
 }
+
+#[test]
+fn a_scan_follows_a_removed_or_restored_git_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+    init_at(r);
+    std::fs::create_dir_all(r.join("api")).unwrap();
+    init_at(&r.join("api"));
+    let rels = |found: Vec<std::path::PathBuf>| -> Vec<String> {
+        found
+            .iter()
+            .map(|p| slashed(&p.strip_prefix(r).unwrap().to_string_lossy()))
+            .collect()
+    };
+    assert_eq!(rels(discover::find_repos(r, 4)), vec!["", "api"]);
+
+    // the root loses its `.git`: the nested repo stays, the root is not a repo any more
+    std::fs::remove_dir_all(r.join(".git")).unwrap();
+    assert_eq!(rels(discover::find_repos(r, 4)), vec!["api"]);
+    assert!(!discover::is_repo(r));
+
+    // the last repo goes too: the folder holds no repository, and make_project says so
+    std::fs::remove_dir_all(r.join("api").join(".git")).unwrap();
+    assert!(discover::find_repos(r, 4).is_empty());
+    assert!(discover::make_project(r).repos.is_empty());
+
+    // `git init` again: the same folder is found, with the same id as before
+    let before = discover::repo_id(r);
+    init_at(r);
+    let project = discover::make_project(r);
+    assert_eq!(project.repos.len(), 1);
+    assert_eq!(project.repos[0].id, before);
+}
+
+#[test]
+fn only_a_readable_folder_that_holds_something_without_a_git_entry_is_definitely_not_a_repo() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+
+    // a working folder whose `.git` is gone: definitely not a repo
+    let plain = r.join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    std::fs::write(plain.join("notes.txt"), "x").unwrap();
+    assert!(discover::is_definitely_not_repo(&plain));
+
+    // a repo (a `.git` folder, or a `.git` file) is not
+    let repo = r.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    init_at(&repo);
+    assert!(!discover::is_definitely_not_repo(&repo));
+    let wt = r.join("wt");
+    std::fs::create_dir_all(&wt).unwrap();
+    std::fs::write(wt.join(".git"), "gitdir: ../repo/.git/worktrees/wt\n").unwrap();
+    assert!(!discover::is_definitely_not_repo(&wt));
+
+    // missing and empty folders (an unmounted mount point) are unknown, not "not a repo"
+    assert!(!discover::is_definitely_not_repo(&r.join("missing")));
+    let empty = r.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    assert!(!discover::is_definitely_not_repo(&empty));
+    // a file is not a folder
+    assert!(!discover::is_definitely_not_repo(&plain.join("notes.txt")));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_folder_is_not_definitely_anything() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let locked = root.path().join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(locked.join("notes.txt"), "x").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let unreadable = std::fs::read_dir(&locked).is_err(); // root can still read it
+    let answer = discover::is_definitely_not_repo(&locked);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if unreadable {
+        assert!(!answer);
+    }
+}
+
+#[test]
+fn a_deleted_folder_is_definitely_gone_only_below_a_readable_non_empty_parent() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+
+    // a repo folder deleted from a project that still holds other files: gone
+    std::fs::write(r.join("README.md"), "x").unwrap();
+    assert!(discover::is_definitely_gone(&r.join("api")));
+
+    // a folder that exists is not gone
+    std::fs::create_dir_all(r.join("web")).unwrap();
+    assert!(!discover::is_definitely_gone(&r.join("web")));
+
+    // below an empty parent (an unmounted mount point) or a missing parent: unknown, not gone
+    let mount = r.join("mnt");
+    std::fs::create_dir_all(&mount).unwrap();
+    assert!(!discover::is_definitely_gone(&mount.join("repo")));
+    assert!(!discover::is_definitely_gone(&r.join("nowhere/repo")));
+}

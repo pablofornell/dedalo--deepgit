@@ -773,7 +773,10 @@ const handlers: Record<string, Handler> = {
     return structuredClone(p);
   },
   project_set_active: (a) => {
-    workspace.activeProjectId = str(a.projectId);
+    const p = workspace.projects.find((x) => x.id === str(a.projectId)) ?? fail("unknown project");
+    workspace.activeProjectId = p.id;
+    // the mock folders never lose their repositories, so the project is returned as it is
+    return structuredClone(p);
   },
   repo_summaries: (a, c) => {
     return strs(a.repoIds).map((id) => {

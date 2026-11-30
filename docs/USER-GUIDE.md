@@ -66,8 +66,12 @@ Click the project switcher in the title bar. The menu has these items:
 - The list of your projects. Click a name to switch. Press `F2` on a project to rename it.
 - **Add project folder…**
 - **Rename \<project\>…**: gives the project another name (see below).
-- **Rescan \<project\>**: searches the folder again for repositories. Use it after you clone a new repository into the folder.
+- **Rescan \<project\>**: searches the folder again for repositories. Use it after you clone a new repository into the folder, or after you create or delete a repository by hand. A repository whose `.git` folder was deleted leaves the list; a folder that is a repository again comes back.
 - **Remove \<project\>…**: removes the project from the DeepGit list. The repositories stay on disk.
+
+While a project opens, switches or rescans and it takes more than a moment, a thin moving bar shows at the top of the window and the sidebar says what it is doing (for example "Loading api…"). You can keep using DeepGit meanwhile.
+
+If you open a project whose `.git` folder was deleted, DeepGit opens it without that repository. When the folder holds no repository at all, the sidebar says **Not a Git repository** and offers **Initialize repository…** (the same dialog as when you add a folder without a repository) and **Rescan**. If the whole project folder is missing (for example an unplugged drive), DeepGit keeps the project and its repositories in the list until the folder is back.
 
 ### Rename a project
 

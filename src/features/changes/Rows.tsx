@@ -250,6 +250,8 @@ export function DirRowView(props: { row: DirRow; ctl: RowCtl }): JSX.Element {
           e.stopPropagation();
           props.ctl.toggle(props.row);
         }}
+        // two quick clicks already toggled twice: the double-click of the row must not toggle a third time
+        onDblClick={(e) => e.stopPropagation()}
       >
         <Chevron open={props.row.open} />
       </span>

@@ -15,6 +15,7 @@
 
 .dg-welcome-action { display: flex; flex-direction: column; align-items: center; gap: var(--dg-space-4); }
 .dg-welcome-error { margin: 0; max-width: 360px; color: var(--dg-text-error); font-size: var(--dg-font-size-medium); line-height: var(--dg-line-height-ui); }
+.dg-welcome-status { margin: 0; max-width: 360px; color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium); line-height: var(--dg-line-height-ui); }
 .dg-welcome-link { color: var(--dg-text-link); font-size: var(--dg-font-size); border-radius: 3px; }
 .dg-welcome-link:hover:not(:disabled) { text-decoration: underline; }
 .dg-welcome-link:disabled { opacity: 0.5; }

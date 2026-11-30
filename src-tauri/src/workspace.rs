@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gitcore::discover::path_id;
+use gitcore::discover::{is_definitely_gone, is_definitely_not_repo, path_id};
 use gitcore::paths::strip_verbatim;
 use gitcore::{Project, RepoInfo, Workspace};
 use unicode_normalization::UnicodeNormalization;
@@ -181,6 +181,25 @@ pub fn replace_repos(ws: &mut Workspace, id: &str, fresh: Project) -> Option<Pro
     let p = ws.projects.iter_mut().find(|p| p.id == id)?;
     p.repos = fresh.repos;
     Some(p.clone())
+}
+
+/// Drops the repos of `project` whose `.git` was removed. A repo goes only when its folder exists, can
+/// be read, holds something, and `.git` is definitely not found in it (`is_definitely_not_repo`).
+/// Everything else keeps the repo: a folder that is missing or empty (an unmounted mount point), an
+/// unreadable one, a network share that answers with an error, and a project folder that is missing.
+/// Those would come back, and a wrong prune would be saved. A repo folder that was deleted goes too
+/// when its parent folder can be read and is not empty (`is_definitely_gone`). Returns true when something was dropped. Looks at the file system, so
+/// never call it with the workspace lock held.
+pub fn prune_stale_repos(project: &mut Project) -> bool {
+    if !Path::new(&project.path).is_dir() {
+        return false;
+    }
+    let before = project.repos.len();
+    project.repos.retain(|r| {
+        let dir = Path::new(&r.path);
+        !(is_definitely_not_repo(dir) || is_definitely_gone(dir))
+    });
+    project.repos.len() != before
 }
 
 /// Every repo of every project (a repo shared by two projects appears once).
@@ -667,5 +686,108 @@ mod tests {
         let back = load(&path);
         assert_eq!(back.projects[0].name, "Client work");
         assert_eq!(back.projects[0].id, "a");
+    }
+
+    /// A project folder `root` with repos at `root` and at `root/<sub>` for each name in `subs`.
+    fn disk_project(root: &Path, subs: &[&str]) -> Project {
+        let mut repos = Vec::new();
+        for rel in std::iter::once("").chain(subs.iter().copied()) {
+            let dir = root.join(rel);
+            std::fs::create_dir_all(dir.join(".git")).unwrap();
+            // a working file, so the folder is not empty once its `.git` is gone
+            std::fs::write(dir.join("README.md"), "x").unwrap();
+            repos.push(RepoInfo {
+                id: format!("id-{rel}"),
+                name: rel.into(),
+                path: dir.to_string_lossy().into_owned(),
+            });
+        }
+        Project {
+            id: "p".into(),
+            name: "p".into(),
+            path: root.to_string_lossy().into_owned(),
+            repos,
+        }
+    }
+
+    #[test]
+    fn a_repo_whose_git_folder_was_removed_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = disk_project(dir.path(), &["api", "web"]);
+        assert!(!prune_stale_repos(&mut p), "nothing stale yet");
+        assert_eq!(p.repos.len(), 3);
+
+        std::fs::remove_dir_all(dir.path().join("api").join(".git")).unwrap();
+        assert!(prune_stale_repos(&mut p));
+        let names: Vec<_> = p.repos.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["", "web"]);
+
+        // the others lose their `.git` too: the project keeps no repo at all
+        std::fs::remove_dir_all(dir.path().join("web").join(".git")).unwrap();
+        std::fs::remove_dir_all(dir.path().join(".git")).unwrap();
+        assert!(prune_stale_repos(&mut p));
+        assert!(p.repos.is_empty());
+        assert!(!prune_stale_repos(&mut p), "a second pass changes nothing");
+    }
+
+    #[test]
+    fn an_empty_repo_folder_or_one_below_an_empty_mount_is_kept_and_a_deleted_one_goes() {
+        // a mount point that is not mounted is an empty folder: the repo (and any repo below it) comes back with it
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = disk_project(dir.path(), &["gone", "mount", "ext/inner"]);
+        std::fs::remove_dir_all(dir.path().join("mount")).unwrap();
+        std::fs::create_dir(dir.path().join("mount")).unwrap();
+        std::fs::remove_dir_all(dir.path().join("ext")).unwrap();
+        std::fs::create_dir(dir.path().join("ext")).unwrap();
+        assert!(!prune_stale_repos(&mut p));
+        assert_eq!(p.repos.len(), 4);
+
+        // a repo folder deleted from a project that still holds files is gone
+        std::fs::remove_dir_all(dir.path().join("gone")).unwrap();
+        assert!(prune_stale_repos(&mut p));
+        let names: Vec<_> = p.repos.iter().map(|r| r.name.as_str()).collect();
+        assert!(!names.contains(&"gone"));
+        assert_eq!(p.repos.len(), 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_repo_folder_is_kept() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = disk_project(dir.path(), &["locked"]);
+        let locked = dir.path().join("locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // root ignores the mode; the test only means something when the folder really cannot be read
+        let readable = std::fs::read_dir(&locked).is_ok();
+        let dropped = prune_stale_repos(&mut p);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if !readable {
+            assert!(!dropped, "an unreadable folder must not be pruned");
+            assert_eq!(p.repos.len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_missing_project_folder_keeps_its_repos() {
+        // an unmounted drive looks like a missing folder: the repos come back with it
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("drive").join("work");
+        let mut p = disk_project(&root, &["api"]);
+        std::fs::remove_dir_all(dir.path().join("drive")).unwrap();
+        assert!(!prune_stale_repos(&mut p));
+        assert_eq!(p.repos.len(), 2);
+    }
+
+    #[test]
+    fn a_git_file_counts_as_a_repo() {
+        // worktrees and submodules have a `.git` file, not a folder
+        let dir = tempfile::tempdir().unwrap();
+        let mut p = disk_project(dir.path(), &["wt"]);
+        let git = dir.path().join("wt").join(".git");
+        std::fs::remove_dir_all(&git).unwrap();
+        std::fs::write(&git, "gitdir: ../.git/worktrees/wt\n").unwrap();
+        assert!(!prune_stale_repos(&mut p));
+        assert_eq!(p.repos.len(), 2);
     }
 }

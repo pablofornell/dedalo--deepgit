@@ -65,7 +65,8 @@ where
 
 #[tauri::command]
 pub async fn workspace_load(state: St<'_>) -> Res<Workspace> {
-    Ok(state.workspace_snapshot())
+    let st = state.inner().clone();
+    blocking(move || Ok(st.open_workspace())).await
 }
 
 #[tauri::command]
@@ -105,7 +106,7 @@ pub async fn project_rescan(state: St<'_>, project_id: String) -> Res<Project> {
 }
 
 #[tauri::command]
-pub async fn project_set_active(state: St<'_>, project_id: String) -> Res<()> {
+pub async fn project_set_active(state: St<'_>, project_id: String) -> Res<Project> {
     let st = state.inner().clone();
     blocking(move || st.set_active_project(&project_id)).await
 }
