@@ -1,7 +1,7 @@
 /** About DeepGit: logo, name, version, build date, runtime, licence, links, and a button that copies the version info for a bug report. */
-import { type JSX, For, Show, createSignal, onMount } from "solid-js";
+import { type JSX, For, createSignal, onMount } from "solid-js";
 import { AppLogo } from "../../components/ui/AppLogo";
-import { Button, Dialog, type DialogComponentProps, toast, copyText } from "../../components/ui";
+import { Button, Dialog, Icon, type DialogComponentProps, type IconName, toast, copyText } from "../../components/ui";
 import type { AboutProps } from "../../state/dialogs";
 import {
   APP_NAME, APP_VERSION, BUILD_DATE, ISSUES_URL, LICENSE_NAME, RELEASES_URL, REPO_URL,
@@ -11,10 +11,10 @@ import "./dialogs.css";
 
 const AUTHOR = "Pablo Fornell";
 
-const LINKS: { label: string; url: string }[] = [
-  { label: "GitHub repository", url: REPO_URL },
-  { label: "Releases", url: RELEASES_URL },
-  { label: "Report an issue", url: ISSUES_URL },
+const LINKS: { label: string; url: string; icon: IconName }[] = [
+  { label: "Repository", url: REPO_URL, icon: "repo" },
+  { label: "Releases", url: RELEASES_URL, icon: "tag" },
+  { label: "Report an issue", url: ISSUES_URL, icon: "warning" },
 ];
 
 export function AboutDialog(props: AboutProps & DialogComponentProps<void>): JSX.Element {
@@ -22,15 +22,13 @@ export function AboutDialog(props: AboutProps & DialogComponentProps<void>): JSX
   onMount(() => void readTauriVersion().then(setTauri));
 
   const platform = typeof navigator !== "undefined" ? platformName(navigator.userAgent) : "Unknown";
-  const rows = (): [string, string][] => {
-    const out: [string, string][] = [
-      ["Version", APP_VERSION],
-      ["Built", formatBuildDate(BUILD_DATE)],
-    ];
-    if (tauri()) out.push(["Tauri", tauri()!]);
-    out.push(["Platform", platform], ["Licence", LICENSE_NAME]);
-    return out;
-  };
+  // Always four facts, so the 2 x 2 grid keeps its shape in the desktop app and in the browser.
+  const facts = (): [string, string][] => [
+    ["Built", formatBuildDate(BUILD_DATE)],
+    ["Platform", platform],
+    ["Runtime", tauri() ? `Tauri ${tauri()}` : inDesktopApp ? "Tauri" : "Browser"],
+    ["Licence", LICENSE_NAME],
+  ];
 
   const copy = async (): Promise<void> => {
     const ok = await copyText(formatVersionInfo({ version: APP_VERSION, buildDate: BUILD_DATE, tauri: tauri(), platform }));
@@ -44,32 +42,39 @@ export function AboutDialog(props: AboutProps & DialogComponentProps<void>): JSX
       cancelLabel="Close"
       footerLeft={<Button onClick={() => void copy()}>Copy version info</Button>}
     >
-      <div class="dg-dialogs-about-head">
-        <AppLogo size={56} />
-        <div class="dg-dialogs-about-name">
-          <span class="dg-dialogs-about-title">{APP_NAME}</span>
-          <span class="dg-dialogs-hint">A Git client for projects with many repositories.</span>
-          <span class="dg-dialogs-hint">Created by {AUTHOR}</span>
+      <div class="dg-dialogs-about-hero">
+        <AppLogo size={72} />
+        <div class="dg-dialogs-about-title">
+          {APP_NAME}
+          <span class="dg-dialogs-about-version" title="Version">v{APP_VERSION}</span>
         </div>
+        <span class="dg-dialogs-about-tagline">A Git client for projects with many repositories.</span>
+        <span class="dg-dialogs-hint">Created by {AUTHOR}</span>
       </div>
       <dl class="dg-dialogs-about-facts">
-        <For each={rows()}>
+        <For each={facts()}>
           {([k, v]) => (
-            <>
+            <div class="dg-dialogs-about-fact">
               <dt>{k}</dt>
               <dd>{v}</dd>
-            </>
+            </div>
           )}
         </For>
       </dl>
-      <div class="dg-dialogs-links">
+      <div class="dg-dialogs-about-links">
         <For each={LINKS}>
           {(l) => (
-            <Show when={inDesktopApp} fallback={<span class="dg-dialogs-hint" title={l.url}>{l.label}: {l.url}</span>}>
-              <a class="dg-dialogs-link" href={l.url} title={l.url} onClick={(e) => { e.preventDefault(); void openExternal(l.url); }}>
-                {l.label}
-              </a>
-            </Show>
+            <a
+              class="dg-dialogs-about-link"
+              href={l.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={l.url}
+              onClick={(e) => { if (inDesktopApp) { e.preventDefault(); void openExternal(l.url); } }}
+            >
+              <Icon name={l.icon} size={14} />
+              <span>{l.label}</span>
+            </a>
           )}
         </For>
       </div>
