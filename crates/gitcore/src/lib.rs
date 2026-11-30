@@ -9,6 +9,7 @@ pub mod discover;
 pub mod error;
 pub mod files;
 pub mod graph;
+pub mod history;
 pub mod image;
 pub mod init;
 pub mod log;

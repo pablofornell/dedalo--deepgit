@@ -5,12 +5,12 @@
 use std::sync::Arc;
 
 use gitcore::{
-    clone as gitclone, conflicts as gitconflicts, diff, files as gitfiles, image, log, ops,
-    refs as gitrefs, status, ApiError, CloneOpts, CloneProgress, CloneResult, CloneTarget,
+    clone as gitclone, conflicts as gitconflicts, diff, files as gitfiles, history, image, log,
+    ops, refs as gitrefs, status, ApiError, CloneOpts, CloneProgress, CloneResult, CloneTarget,
     CommitDetails, CommitRow, ConflictEntry, ConflictSide, ConflictVersions, DiffSpec, FileDiff,
-    FileImages, FileList, Git, HunkRef, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery,
-    LogSessionInfo, MergeOpts, OpResult, Project, Refs, RepoChanged, RepoInfo, RepoSummary,
-    ResetMode, StashUntracked, TextFile, WorkingTree, Workspace,
+    FileHistory, FileImages, FileList, Git, HunkRef, IgnoreBlock, IgnoreFile, IgnoreTarget,
+    InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, Refs, RepoChanged, RepoInfo,
+    RepoSummary, ResetMode, StashUntracked, TextFile, WorkingTree, Workspace,
 };
 use gitcore::{AuthMode, GitError};
 use tauri::{AppHandle, Emitter, State};
@@ -293,6 +293,22 @@ pub async fn list_files(state: St<'_>, repo_id: String) -> Res<FileList> {
     read(&state, &repo_id, gitfiles::list_files).await
 }
 
+/// The commits that touched one file, following renames (`git log --follow`), newest first.
+/// `limit` 0 means the default page; ask the next page with `skip` raised by what came back.
+#[tauri::command]
+pub async fn file_history(
+    state: St<'_>,
+    repo_id: String,
+    path: String,
+    skip: u32,
+    limit: u32,
+) -> Res<FileHistory> {
+    read(&state, &repo_id, move |g, r| {
+        history::file_history(g, r, &path, skip, limit)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn read_text_file(state: St<'_>, repo_id: String, path: String) -> Res<TextFile> {
     read(&state, &repo_id, move |g, r| {
@@ -491,6 +507,22 @@ pub async fn commit(
 ) -> Res<OpResult> {
     write(&app, &state, &repo_id, move |g, r| {
         ops::commit(g, r, &message, amend, sign_off)
+    })
+    .await
+}
+
+/// Commits only `paths` (`git commit --only`): other staged files stay staged.
+#[tauri::command]
+pub async fn commit_paths(
+    app: AppHandle,
+    state: St<'_>,
+    repo_id: String,
+    message: String,
+    sign_off: bool,
+    paths: Vec<String>,
+) -> Res<OpResult> {
+    write(&app, &state, &repo_id, move |g, r| {
+        ops::commit_paths(g, r, &message, sign_off, &paths)
     })
     .await
 }

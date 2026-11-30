@@ -46,6 +46,22 @@ const EXTRAS: ExtraAction[] = [
     },
   },
   {
+    key: "x.fileHistory", title: "File history…", icon: "log", group: "File",
+    run: () => {
+      const r = focusedRepo();
+      if (r) void actions.fileHistory(r.id);
+      else toast({ kind: "info", title: "No repository", body: "Add a project with a repository, then look at the history of its files." });
+    },
+  },
+  {
+    key: "x.fileHistorySelected", title: "File history of the selected file…", icon: "log", group: "File",
+    run: () => {
+      const f = selectedFile();
+      if (f) void actions.fileHistory(f.repoId, f.path);
+      else toast({ kind: "info", title: "No file selected", body: "Select a file in Local changes or in a commit, or use File history… to pick one." });
+    },
+  },
+  {
     key: "x.ignoreTemplates", title: "Gitignore templates…", icon: "list", group: "File",
     run: () => {
       const r = focusedRepo();

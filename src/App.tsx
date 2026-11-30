@@ -7,6 +7,8 @@ import { Gallery } from "./components/ui/Gallery";
 import { DialogHost, MenuHost, ToastHost, TooltipHost } from "./components/ui";
 import { installContextMenuGuard } from "./components/ui/contextGuard";
 import { registerAllDialogs } from "./features/dialogs";
+import { DiffViewer } from "./features/diff/DiffViewer";
+import { registerHistoryDialogs } from "./features/history";
 import { registerMergeDialogs } from "./features/merge";
 import { SearchEverywhere } from "./features/palette/SearchEverywhere";
 import { SettingsHost, registerSettings } from "./features/settings";
@@ -30,6 +32,7 @@ export default function App(): JSX.Element {
     registerAllDialogs();
     registerSettings();
     registerMergeDialogs();
+    registerHistoryDialogs(DiffViewer);
     registerGlobalShortcuts();
     onCleanup(installKeymap());
     onCleanup(startNavigation());

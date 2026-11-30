@@ -1,0 +1,92 @@
+/* File history (dialog "fileHistory"): header, file picker and commit list on the left, commit and diff on the right. Prefix dg-hist-. Use tokens only. */
+
+/* ---- window. A size that follows the viewport, so the dialog does not jump between its states. */
+.dg-hist-scrim { place-items: center; padding: 0; }
+.dg-hist-window {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; outline: 0; overflow: hidden;
+  width: min(1280px, calc(100vw - 48px)); height: min(780px, calc(100vh - 64px));
+  border-radius: var(--dg-dialog-radius); background: var(--dg-dialog-bg); border: 1px solid var(--dg-popup-border); box-shadow: var(--dg-popup-shadow);
+  animation: dg-scale-in var(--dg-dur-base) var(--dg-ease-out);
+}
+
+/* ---- header: icon, title, the file (folder muted, name strong), repository */
+.dg-hist-head {
+  display: flex; align-items: center; gap: var(--dg-space-4); flex: none; height: calc(40 * var(--dg-u)); padding: 0 var(--dg-space-5) 0 var(--dg-space-7);
+  border-bottom: 1px solid var(--dg-island-header-border); background: linear-gradient(90deg, var(--dg-accent-wash-soft), transparent 50%);
+}
+.dg-hist-head-icon { flex: none; color: var(--dg-icon-secondary); }
+.dg-hist-title { flex: none; font-size: var(--dg-font-size-h4); font-weight: var(--dg-weight-semibold); line-height: calc(20 * var(--dg-u)); }
+.dg-hist-path { display: flex; min-width: 0; font-size: var(--dg-font-size-h4); line-height: calc(20 * var(--dg-u)); white-space: nowrap; }
+.dg-hist-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dg-text-secondary); }
+.dg-hist-name { flex: none; font-weight: var(--dg-weight-semibold); }
+
+/* ---- body: two columns */
+.dg-hist-body { flex: 1; min-height: 0; display: flex; }
+.dg-hist-left {
+  flex: none; width: var(--dg-history-list-width); min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  border-right: 1px solid var(--dg-island-header-border);
+}
+.dg-hist-right { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---- picker: repository, search field, and the matching files */
+.dg-hist-picker { flex: none; display: flex; flex-direction: column; gap: var(--dg-space-3); padding: var(--dg-space-4); border-bottom: 1px solid var(--dg-island-header-border); }
+.dg-hist-pick { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dg-hist-vlist { background: var(--dg-island-bg); }
+.dg-hist-pick-row { display: flex; align-items: center; gap: var(--dg-space-3); height: 100%; padding: 0 var(--dg-space-5); white-space: nowrap; cursor: default; }
+.dg-hist-pick-row.is-active { background: var(--dg-selection-bg); box-shadow: inset var(--dg-focus-width) 0 0 var(--dg-selection-edge); }
+.dg-hist-pick-icon { flex: none; color: var(--dg-icon-secondary); }
+.dg-hist-pick-name { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dg-hist-pick-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dg-text-muted); font-size: var(--dg-font-size-medium); }
+
+/* ---- notes in the list area: loading, error, nothing */
+.dg-hist-note-box {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--dg-space-4);
+  padding: var(--dg-space-7); text-align: center; color: var(--dg-text-muted); font-size: var(--dg-font-size-medium);
+}
+.dg-hist-state { flex: 1; display: grid; place-items: center; color: var(--dg-text-muted); }
+.dg-hist-right .dg-empty { flex: 1; }
+
+/* ---- commit list: two lines per commit */
+.dg-hist-count {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-4); height: var(--dg-control-height-small); padding: 0 var(--dg-space-5);
+  color: var(--dg-text-muted); font-size: var(--dg-font-size-small); border-bottom: 1px solid var(--dg-island-header-border);
+}
+.dg-hist-row { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: var(--dg-space-1); padding: 0 var(--dg-space-5); cursor: default; user-select: none; }
+.dg-hist-row.is-selected { background: var(--dg-selection-inactive-bg); }
+.dg-hist-commits:focus-within .dg-hist-row.is-selected { background: var(--dg-selection-bg); }
+.dg-hist-commits:focus-within .dg-hist-row.is-selected::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--dg-focus-width); background: var(--dg-selection-edge); }
+.dg-hist-row-top { display: flex; align-items: center; gap: var(--dg-space-3); min-width: 0; }
+.dg-hist-subject { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-hist-row-meta { display: flex; align-items: center; gap: var(--dg-space-4); min-width: 0; padding-left: calc(12 * var(--dg-u) + var(--dg-space-3)); color: var(--dg-text-muted); font-size: var(--dg-font-size-small); white-space: nowrap; }
+.dg-hist-row-meta > * { flex: none; }
+.dg-hist-row-meta .dg-hist-author { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-hist-row-meta .dg-hist-note { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-hist-oid { font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono-small); color: var(--dg-log-hash-fg); }
+.dg-hist-row.is-selected .dg-hist-row-meta { color: var(--dg-text-secondary); }
+.dg-hist-note { color: var(--dg-text-secondary); font-style: italic; }
+
+/* a failed request for older commits: one row under the list, with Retry */
+.dg-hist-more-error {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-3); padding: var(--dg-space-3) var(--dg-space-5);
+  border-top: 1px solid var(--dg-banner-error-border); background: var(--dg-banner-error-bg); font-size: var(--dg-font-size-medium);
+}
+.dg-hist-more-error .dg-icon { flex: none; color: var(--dg-text-error); }
+.dg-hist-more-error-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- the commit above the diff */
+.dg-hist-commit {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-4); padding: var(--dg-space-4) var(--dg-space-5);
+  border-bottom: 1px solid var(--dg-island-header-border);
+}
+.dg-hist-commit-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--dg-space-1); }
+.dg-hist-commit-subject { font-size: var(--dg-font-size-h4); font-weight: var(--dg-weight-semibold); line-height: calc(20 * var(--dg-u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-hist-commit-meta { display: flex; align-items: center; gap: var(--dg-space-4); min-width: 0; color: var(--dg-text-muted); font-size: var(--dg-font-size-medium); white-space: nowrap; }
+.dg-hist-commit-meta > * { flex: none; }
+.dg-hist-commit-meta .dg-hist-commit-author { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-hist-commit-meta .dg-hist-note { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-hist-position { margin-left: auto; font-variant-numeric: tabular-nums; }
+.dg-hist-diff { flex: 1; min-height: 0; min-width: 0; position: relative; }
+
+/* ---- footer */
+.dg-hist-foot { flex: none; display: flex; align-items: center; gap: var(--dg-space-4); height: calc(48 * var(--dg-u)); padding: 0 var(--dg-space-6); border-top: 1px solid var(--dg-island-header-border); }
+.dg-hist-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium); }
