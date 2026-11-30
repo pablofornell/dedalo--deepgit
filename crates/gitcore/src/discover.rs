@@ -48,6 +48,24 @@ pub fn is_repo(dir: &Path) -> bool {
     dir.join(".git").exists()
 }
 
+/// True only when `dir` is a folder that can be read, holds something, and has definitely no `.git` entry
+/// (the lookup answered "not found"). Any other answer is false: a missing folder, an empty one (an
+/// unmounted mount point looks like this), a permission error, a stale or failing network share. Use it
+/// where a wrong "this is not a repository" would throw data away, unlike `is_repo`, which reads every
+/// error as "no".
+pub fn is_definitely_not_repo(dir: &Path) -> bool {
+    let Ok(mut entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    if !matches!(entries.next(), Some(Ok(_))) {
+        return false;
+    }
+    matches!(
+        std::fs::symlink_metadata(dir.join(".git")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound
+    )
+}
+
 /// First 12 hex chars of sha1(canonical path).
 pub fn repo_id(path: &Path) -> String {
     let canon = canonicalize(path).unwrap_or_else(|_| path.to_path_buf());

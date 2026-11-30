@@ -66,7 +66,7 @@ where
 #[tauri::command]
 pub async fn workspace_load(state: St<'_>) -> Res<Workspace> {
     let st = state.inner().clone();
-    blocking(move || Ok(st.validated_workspace())).await
+    blocking(move || Ok(st.open_workspace())).await
 }
 
 #[tauri::command]

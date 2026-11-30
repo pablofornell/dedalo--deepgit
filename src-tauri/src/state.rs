@@ -135,13 +135,10 @@ impl AppState {
             .iter()
             .find(|p| p.path == canon_str)
             .map(|p| p.id.clone());
-        // A folder that is a project already is scanned again: its repos may have changed since (a
-        // `.git` removed, or made by `git init` just now), so the saved list is never returned stale.
-        let project = match &existing {
-            Some(id) => self.rescan_project(id)?,
-            None => make_project(&canon),
-        };
+        let project = make_project(&canon);
         if project.repos.is_empty() {
+            // Nothing is saved or applied here, so the saved project keeps what the frontend shows;
+            // the init flow (`project_init`, which comes back here) is what changes it.
             // A repository deeper than the scan looks: `git init` here would wrap it, so no offer.
             if let Some(deep) = gitcore::init::deep_repository_error(&canon) {
                 return Err(deep.into());
@@ -152,8 +149,10 @@ impl AppState {
                 ..api_error(format!("No Git repository found in {path}"))
             });
         }
-        if existing.is_some() {
-            return Ok(project);
+        // A folder that is a project already takes the fresh scan (its repos may have changed since: a
+        // `.git` removed, or made by `git init` just now), so the saved list is never returned stale.
+        if let Some(id) = &existing {
+            return self.apply_scan(id, project);
         }
         let (added, saved) = {
             let mut ws = lock(&self.workspace);
@@ -164,34 +163,59 @@ impl AppState {
         saved.map(|()| added)
     }
 
-    /// Drops the repos that are no longer repositories (a removed `.git` folder, a deleted folder) from
-    /// every project, saves the workspace when something changed and returns it. Runs when the app
-    /// loads the workspace, so a project whose repository was deleted while DeepGit was closed opens
-    /// clean. Blocking: it looks at the file system.
-    pub fn validated_workspace(&self) -> Workspace {
-        let (changed, snapshot) = {
-            let mut ws = lock(&self.workspace);
-            let changed = workspace::prune_all(&mut ws);
-            if changed {
-                if let Err(e) = self.persist(&ws) {
-                    tracing::warn!("cannot save the pruned workspace: {}", e.message);
-                }
-            }
-            (changed, ws.clone())
-        };
-        if changed {
-            self.refresh_repos();
+    /// The workspace as the app opens it. Only the active project is checked: the repos whose `.git` was
+    /// removed while DeepGit was closed leave it (`prune_project`), and a project left with no repo is
+    /// scanned again (its folder may be a repository again). The other projects are checked when they
+    /// are opened, so the start does not touch every folder (a slow share would hold it). Blocking.
+    pub fn open_workspace(&self) -> Workspace {
+        if let Some(id) = self.workspace_snapshot().active_project_id {
+            self.prune_project(&id);
+            self.rescan_if_empty(&id);
         }
-        // The project that opens with no repo left is scanned again: its folder may be one again.
-        let empty_active = snapshot.active_project_id.as_ref().filter(|id| {
-            snapshot
-                .projects
-                .iter()
-                .any(|p| &p.id == *id && p.repos.is_empty())
-        });
-        match empty_active {
-            Some(id) if self.rescan_project(id).is_ok() => self.workspace_snapshot(),
-            _ => snapshot,
+        self.workspace_snapshot()
+    }
+
+    /// Drops the stale repos (`workspace::prune_stale_repos`) of project `id` and saves. The folder
+    /// checks run on a copy, outside the workspace lock, and the result is applied only when the
+    /// project's repos are still what was checked. Returns true when repos were dropped.
+    fn prune_project(&self, id: &str) -> bool {
+        let Some(seen) = lock(&self.workspace)
+            .projects
+            .iter()
+            .find(|p| p.id == id)
+            .cloned()
+        else {
+            return false;
+        };
+        let mut checked = seen.clone();
+        if !workspace::prune_stale_repos(&mut checked) {
+            return false;
+        }
+        {
+            let mut ws = lock(&self.workspace);
+            let Some(p) = ws.projects.iter_mut().find(|p| p.id == id) else {
+                return false;
+            };
+            if p.repos != seen.repos {
+                return false; // changed meanwhile (a rescan): the next open checks again
+            }
+            p.repos = checked.repos;
+            if let Err(e) = self.persist(&ws) {
+                tracing::warn!("cannot save the pruned workspace: {}", e.message);
+            }
+        }
+        self.refresh_repos();
+        true
+    }
+
+    /// Scans project `id` again when it has no repo (best effort: a missing folder stays as it is).
+    fn rescan_if_empty(&self, id: &str) {
+        let empty = lock(&self.workspace)
+            .projects
+            .iter()
+            .any(|p| p.id == id && p.repos.is_empty());
+        if empty {
+            let _ = self.rescan_project(id);
         }
     }
 
@@ -249,7 +273,11 @@ impl AppState {
                 path.display()
             )));
         }
-        let fresh = make_project(&path);
+        self.apply_scan(id, make_project(&path))
+    }
+
+    /// Makes `fresh` (a scan of the folder of project `id`) the repo list of the project, and saves.
+    fn apply_scan(&self, id: &str, fresh: Project) -> Result<Project, ApiError> {
         let (updated, saved) = {
             let mut ws = lock(&self.workspace);
             let updated = workspace::replace_repos(&mut ws, id, fresh)
@@ -371,31 +399,24 @@ impl AppState {
 
     /// Makes project `id` the active one and returns it as it is now: repos that stopped being
     /// repositories are dropped, and a project left with no repo is scanned again (its folder may be a
-    /// repository again). The folder checks are cheap; the scan only runs for an empty project. Blocking.
+    /// repository again). The id is saved first, quickly; the folder checks come after, outside the
+    /// workspace lock. Only this project is checked. Blocking.
     pub fn set_active_project(&self, id: &str) -> Result<Project, ApiError> {
-        let (saved, project, changed) = {
+        let saved = {
             let mut ws = lock(&self.workspace);
             if !workspace::set_active(&mut ws, id) {
                 return Err(api_error("unknown project"));
             }
-            let changed = ws
-                .projects
-                .iter_mut()
-                .find(|p| p.id == id)
-                .is_some_and(workspace::prune_stale_repos);
-            let project = ws.projects.iter().find(|p| p.id == id).cloned();
-            (self.persist(&ws), project, changed)
+            self.persist(&ws)
         };
-        let mut project = project.ok_or_else(|| api_error("unknown project"))?;
-        if changed {
-            self.refresh_repos();
-        }
-        if project.repos.is_empty() {
-            // best effort: the project is active either way (a missing folder is reported by a rescan)
-            if let Ok(fresh) = self.rescan_project(id) {
-                project = fresh;
-            }
-        }
+        self.prune_project(id);
+        self.rescan_if_empty(id);
+        let project = lock(&self.workspace)
+            .projects
+            .iter()
+            .find(|p| p.id == id)
+            .cloned()
+            .ok_or_else(|| api_error("unknown project"))?;
         saved.map(|()| project)
     }
 
@@ -449,6 +470,9 @@ mod tests {
             .unwrap()
             .success();
         assert!(ok);
+        // a working file: a folder that only held `.git` is empty once the `.git` is gone, and an
+        // empty folder is never pruned (it may be an unmounted mount point)
+        std::fs::write(path.join("README.md"), "x").unwrap();
     }
 
     #[test]
@@ -872,7 +896,7 @@ mod tests {
         // DeepGit is closed while the nested repo loses its `.git`
         remove_git(&proj.join("api"));
         let st2 = state(dir.path());
-        let ws = st2.validated_workspace();
+        let ws = st2.open_workspace();
         let names: Vec<_> = ws.projects[0]
             .repos
             .iter()
@@ -929,6 +953,64 @@ mod tests {
     }
 
     #[test]
+    fn adding_a_known_folder_with_no_repository_changes_nothing_that_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = state(dir.path());
+        let proj = dir.path().join("docs");
+        init_repo(&proj);
+        let added = st.add_project(proj.to_str().unwrap()).unwrap();
+
+        remove_git(&proj);
+        // the user cancels the init dialog: the backend keeps the project as the frontend still shows it
+        let err = st.add_project(proj.to_str().unwrap()).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some(ERR_NO_REPOSITORY));
+        let kept = st.workspace_snapshot();
+        assert_eq!(kept.projects[0].repos, added.repos);
+        assert!(st.repo(&added.repos[0].id).is_ok());
+        assert_eq!(
+            state(dir.path()).workspace_snapshot().projects[0].repos,
+            added.repos
+        );
+    }
+
+    #[test]
+    fn opening_the_workspace_checks_only_the_active_project_and_keeps_an_emptied_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = state(dir.path());
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        init_repo(&a);
+        init_repo(&b);
+        let pa = st.add_project(a.to_str().unwrap()).unwrap();
+        let pb = st.add_project(b.to_str().unwrap()).unwrap();
+        assert_eq!(
+            st.workspace_snapshot().active_project_id.as_deref(),
+            Some(pa.id.as_str())
+        );
+
+        // both lose their `.git`, DeepGit is closed
+        remove_git(&a);
+        remove_git(&b);
+        let ws = state(dir.path()).open_workspace();
+        let repos_of = |id: &str| ws.projects.iter().find(|p| p.id == id).unwrap().repos.len();
+        // the active project was checked; the other one waits until it is opened
+        assert_eq!(repos_of(&pa.id), 0);
+        assert_eq!(repos_of(&pb.id), 1);
+
+        // opening the other project checks it
+        let st2 = state(dir.path());
+        assert_eq!(st2.set_active_project(&pb.id).unwrap().repos.len(), 0);
+
+        // a repo folder that is empty (a mount point that is not mounted) is not pruned when it opens
+        let c = dir.path().join("c");
+        init_repo(&c);
+        let pc = st2.add_project(c.to_str().unwrap()).unwrap();
+        remove_git(&c);
+        std::fs::remove_file(c.join("README.md")).unwrap();
+        assert_eq!(st2.set_active_project(&pc.id).unwrap().repos.len(), 1);
+    }
+
+    #[test]
     fn a_folder_that_becomes_a_repository_again_is_found_on_rescan_and_on_switch() {
         let dir = tempfile::tempdir().unwrap();
         let st = state(dir.path());
@@ -970,7 +1052,7 @@ mod tests {
         let err = st.rescan_project(&added.id).unwrap_err();
         assert!(err.message.contains("no longer exists"), "{}", err.message);
         // an unmounted drive looks the same: the repos stay, and load and switch do not fail
-        let ws = state(dir.path()).validated_workspace();
+        let ws = state(dir.path()).open_workspace();
         assert_eq!(ws.projects[0].repos.len(), 1);
         assert_eq!(st.set_active_project(&added.id).unwrap().repos.len(), 1);
         assert_eq!(st.workspace_snapshot().projects.len(), 1);

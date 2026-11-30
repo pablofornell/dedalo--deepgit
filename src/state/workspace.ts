@@ -60,7 +60,7 @@ export function repoById(repoId: string): RepoInfo | undefined {
 
 /** Loads the workspace from the backend (once at startup) and the summaries of the active project. */
 export async function loadWorkspace(): Promise<void> {
-  const ws = await api.workspaceLoad();
+  const ws = await withProjectBusy("Opening the workspace…", () => api.workspaceLoad());
   batch(() => {
     setWorkspace({ projects: ws.projects, activeProjectId: ws.activeProjectId ?? ws.projects[0]?.id ?? null, loaded: true });
     projectSwitched();
@@ -105,6 +105,25 @@ export async function addProject(path?: string): Promise<Project | null> {
   return project;
 }
 
+/** Counts the "make this project active" requests: only the answer of the latest one may change the screen. */
+let activeSeq = 0;
+let activeQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Asks the backend to make a project active. The calls run one after the other in the order of the clicks, so the project
+ * the backend saves is the last one clicked (two parallel calls could finish in either order). Returns the request number
+ * (compare with `activeSeq`) and the answer.
+ */
+function requestActive(projectId: string): [number, Promise<Project>] {
+  const seq = ++activeSeq;
+  const result = activeQueue.then(() => api.projectSetActive(projectId));
+  activeQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return [seq, result];
+}
+
 /**
  * Makes a project the active one. The backend answers with the project as it is now (repos that stopped being repositories
  * are gone, a folder that became a repository again is found) and the store takes that. The busy indicator shows while it
@@ -112,7 +131,10 @@ export async function addProject(path?: string): Promise<Project | null> {
  */
 export async function setActiveProject(projectId: string): Promise<void> {
   await withProjectBusy(loadingLabel(workspace.projects.find((p) => p.id === projectId)?.name), async () => {
-    const fresh = await api.projectSetActive(projectId);
+    const [seq, request] = requestActive(projectId);
+    const fresh = await request;
+    // A later switch (quick clicks A then B) owns the screen: this answer is dropped, so the last click wins.
+    if (seq !== activeSeq) return;
     // one step: the sidebar sees the new project together with its restored focus, not the old project's focused repo
     batch(() => {
       if (fresh) setWorkspace("projects", (p) => p.id === projectId, reconcile(fresh));
@@ -150,8 +172,10 @@ export async function removeProject(projectId: string): Promise<void> {
       // The backend saved its own successor (file order); tell it the sorted one. When this fails the project is removed
       // all the same and the UI is right, so the failure is not reported as a failed removal.
       try {
-        const fresh = await api.projectSetActive(next.id);
-        if (fresh) {
+        const [seq, request] = requestActive(next.id);
+        const fresh = await request;
+        // only while it is still the project on screen and no later switch started
+        if (fresh && seq === activeSeq && workspace.activeProjectId === next.id) {
           batch(() => {
             setWorkspace("projects", (p) => p.id === next.id, reconcile(fresh));
             restoreRepoFilter();
@@ -217,7 +241,7 @@ export async function adoptClonedProject(result: CloneResult): Promise<void> {
     }),
   );
   if (workspace.activeProjectId !== project.id) {
-    await api.projectSetActive(project.id);
+    await requestActive(project.id)[1];
     batch(() => {
       setWorkspace("activeProjectId", project.id);
       projectSwitched();
