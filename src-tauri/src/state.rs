@@ -100,9 +100,12 @@ impl AppState {
         lock(&self.watcher).sync(&repos);
     }
 
-    /// Rebuilds the repo map from the workspace and re-syncs the file watcher.
+    /// Rebuilds the repo map from the workspace (and prunes the repo locks) and re-syncs the file
+    /// watcher.
     pub fn refresh_repos(&self) {
         let map = repo_map(&lock(&self.workspace));
+        // Locks of repos that are gone are dropped, unless a command still holds one.
+        lock(&self.repo_locks).retain(|id, l| map.contains_key(id) || Arc::strong_count(l) > 1);
         *self.repos.write().unwrap_or_else(|e| e.into_inner()) = map;
         self.sync_watcher();
     }
@@ -487,6 +490,26 @@ mod tests {
         st.cancel_clone("unknown"); // nothing happens
         st.end_clone("op1");
         assert!(st.begin_clone("op1").is_ok(), "the id is free again");
+    }
+
+    #[test]
+    fn removing_a_project_prunes_the_locks_of_its_repos() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = state(dir.path());
+        let root = gitcore::paths::canonicalize(dir.path())
+            .unwrap()
+            .join("work");
+        init_repo(&root.join("first"));
+        let project = st.add_project(root.to_str().unwrap()).unwrap();
+        let (gone, held) = (&project.repos[0].id, "other");
+        st.repo_lock(gone);
+        st.repo_lock(held); // not a known repo, but a command holds it
+        let guard = st.repo_lock(held);
+        st.remove_project(&project.id).unwrap();
+        let locks = lock(&st.repo_locks);
+        assert!(!locks.contains_key(gone), "the lock of a removed repo goes");
+        assert!(locks.contains_key(held), "a lock in use stays");
+        drop(guard);
     }
 
     #[test]

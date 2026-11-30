@@ -13,7 +13,7 @@
 //! neither is a `git stash pop` there (it leaves no marker, so the stage-3 blob is compared with
 //! the replayed commit's, see `rebase_owns`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io::Write;
 use std::path::Path;
 
@@ -223,9 +223,27 @@ fn read_blobs(
     repo: &RepoInfo,
     oids: &BTreeSet<&str>,
 ) -> Result<HashMap<String, BlobData>, GitError> {
+    let (mut out, wanted) = blob_sizes(git, repo, oids)?;
+    let wanted: Vec<&str> = wanted.iter().map(String::as_str).collect();
+    cat_blobs(git, repo, &wanted, |oid, body| {
+        if let Some(d) = out.get_mut(oid) {
+            d.bytes = Some(body.to_vec());
+        }
+    })?;
+    Ok(out)
+}
+
+/// The size of every blob (`cat-file --batch-check`, bytes left empty), and the ids of those not
+/// over the cap, whose contents may be read.
+fn blob_sizes(
+    git: &Git,
+    repo: &RepoInfo,
+    oids: &BTreeSet<&str>,
+) -> Result<(HashMap<String, BlobData>, Vec<String>), GitError> {
     let mut out = HashMap::new();
+    let mut wanted = Vec::new();
     if oids.is_empty() {
-        return Ok(out);
+        return Ok((out, wanted));
     }
     let input: String = oids.iter().map(|o| format!("{o}\n")).collect();
     let sizes = git.run_unchecked_raw(
@@ -236,7 +254,6 @@ fn read_blobs(
         Some(input.as_bytes()),
     )?;
     let sizes = String::from_utf8_lossy(&sizes.stdout).into_owned();
-    let mut wanted = String::new();
     for line in sizes.lines() {
         let f: Vec<&str> = line.split(' ').collect();
         if f.len() != 3 {
@@ -244,21 +261,31 @@ fn read_blobs(
         }
         let size: u64 = f[2].parse().unwrap_or(0);
         if size <= MAX_BLOB_BYTES {
-            wanted.push_str(f[0]);
-            wanted.push('\n');
+            wanted.push(f[0].to_string());
         }
         out.insert(f[0].to_string(), BlobData { size, bytes: None });
     }
+    Ok((out, wanted))
+}
+
+/// Runs `cat-file --batch` over `wanted` and hands each object's bytes to `on_body`.
+fn cat_blobs(
+    git: &Git,
+    repo: &RepoInfo,
+    wanted: &[&str],
+    mut on_body: impl FnMut(&str, &[u8]),
+) -> Result<(), GitError> {
     if wanted.is_empty() {
-        return Ok(out);
+        return Ok(());
     }
+    let input: String = wanted.iter().map(|o| format!("{o}\n")).collect();
     let raw = git
         .run_unchecked_raw(
             repo_path(repo),
             Some(&repo.id),
             &["cat-file", "--batch"],
             false,
-            Some(wanted.as_bytes()),
+            Some(input.as_bytes()),
         )?
         .stdout;
     // "<oid> <type> <size>\n<size bytes>\n" per object.
@@ -279,20 +306,52 @@ fn read_blobs(
         let Some(body) = raw.get(pos..pos + size) else {
             return Err(GitError::Parse("cat-file output was cut short".into()));
         };
-        if let Some(d) = out.get_mut(f[0]) {
-            d.bytes = Some(body.to_vec());
-        }
+        on_body(f[0], body);
         pos += size + 1;
     }
-    Ok(out)
+    Ok(())
+}
+
+/// Contents are read this many bytes at a time when only a verdict is needed.
+const SCAN_BATCH_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The ids of the blobs that are text (`is_text`), judged on their whole content like
+/// `conflict_versions` does, but without keeping any content: the blobs are read in batches of
+/// about `SCAN_BATCH_BYTES`, so a list of many conflicts never holds all their bytes at once.
+/// Blobs over the cap or missing are not in the set.
+fn text_blobs(
+    git: &Git,
+    repo: &RepoInfo,
+    oids: &BTreeSet<&str>,
+) -> Result<HashSet<String>, GitError> {
+    let (sizes, wanted) = blob_sizes(git, repo, oids)?;
+    let mut text = HashSet::new();
+    let mut start = 0;
+    while start < wanted.len() {
+        let mut end = start;
+        let mut total = 0;
+        while end < wanted.len() && (end == start || total < SCAN_BATCH_BYTES) {
+            total += sizes.get(&wanted[end]).map_or(0, |d| d.size);
+            end += 1;
+        }
+        let batch: Vec<&str> = wanted[start..end].iter().map(String::as_str).collect();
+        cat_blobs(git, repo, &batch, |oid, body| {
+            if is_text(body) {
+                text.insert(oid.to_string());
+            }
+        })?;
+        start = end;
+    }
+    Ok(text)
 }
 
 /// The text of a version: only valid UTF-8 without NUL bytes.
 fn as_text(bytes: &[u8]) -> Option<String> {
-    if bytes.contains(&0) {
-        return None;
-    }
-    String::from_utf8(bytes.to_vec()).ok()
+    is_text(bytes).then(|| String::from_utf8_lossy(bytes).into_owned())
+}
+
+fn is_text(bytes: &[u8]) -> bool {
+    !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok()
 }
 
 fn blob_of(e: &StageEntry, data: Option<&BlobData>) -> Blob {
@@ -325,14 +384,17 @@ pub fn conflicts(git: &Git, repo: &RepoInfo) -> Result<Vec<ConflictEntry>, GitEr
     if list.is_empty() {
         return Ok(Vec::new());
     }
-    let blobs = read_blobs(git, repo, &oids_of(&list))?;
+    // Only a verdict per blob is needed here, so the contents are not kept (see `text_blobs`).
+    let text = text_blobs(git, repo, &oids_of(&list))?;
+    let editable =
+        |e: &StageEntry| REGULAR_MODES.contains(&e.mode.as_str()) && text.contains(&e.oid);
     list.iter()
         .map(|u| {
             let st = side_stages(git, repo, u)?;
             let base = u.stage(1).is_some();
             let yours = side_status(u.stage(st.yours).is_some(), base);
             let theirs = side_status(u.stage(st.theirs).is_some(), base);
-            let binary = !u.regular() || u.present().any(|e| blob_of(e, blobs.get(&e.oid)).binary);
+            let binary = !u.regular() || !u.present().all(editable);
             Ok(ConflictEntry {
                 path: u.path.clone(),
                 old_path: None,

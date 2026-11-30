@@ -121,26 +121,20 @@ pub async fn repo_summaries(state: St<'_>, repo_ids: Vec<String>) -> Res<Vec<Rep
         .collect::<Res<Vec<_>>>()?;
     let git = state.git.clone();
     blocking(move || {
-        let results: Vec<Option<RepoSummary>> = std::thread::scope(|s| {
-            let handles: Vec<_> = repos
-                .iter()
-                .map(|r| {
-                    let git = &git;
-                    s.spawn(move || match gitrefs::repo_summary(git, r) {
-                        Ok(sum) => Some(sum),
-                        Err(e) => {
-                            tracing::warn!("summary of {} failed: {e}", r.name);
-                            None
-                        }
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().unwrap_or(None))
-                .collect()
+        // A small pool, not a thread per repo: a workspace can hold hundreds.
+        let results = gitcore::log::parallel_map(&repos, |r| {
+            Ok(match gitrefs::repo_summary(&git, r) {
+                Ok(sum) => Some(sum),
+                Err(e) => {
+                    tracing::warn!("summary of {} failed: {e}", r.name);
+                    None
+                }
+            })
         });
-        Ok(results.into_iter().flatten().collect())
+        Ok(results
+            .into_iter()
+            .filter_map(|r| r.ok().flatten())
+            .collect())
     })
     .await
 }

@@ -78,4 +78,23 @@ describe("refs cache", () => {
     await m.ensureRefs(["a", "b"]);
     expect(calls).toHaveLength(2);
   });
+
+  it("forgetRepoRefs drops the cache and version of removed repos, and a load in flight does not bring them back", async () => {
+    const m = await import("./refs");
+    const done = m.refreshRefs("gone");
+    calls[0].resolve(refsOf("v1"));
+    await done;
+    const other = m.refreshRefs("kept");
+    calls[1].resolve(refsOf("k"));
+    await other;
+    expect(m.refsVersion("gone")).toBe(1);
+
+    const late = m.refreshRefs("gone");
+    m.forgetRepoRefs(["gone"]);
+    calls[2].resolve(refsOf("late"));
+    await late;
+    expect(m.cachedRefs("gone")).toBeUndefined();
+    expect(m.refsVersion("gone")).toBe(0);
+    expect(m.cachedRefs("kept")?.local[0].name).toBe("k");
+  });
 });

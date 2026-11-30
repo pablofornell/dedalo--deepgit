@@ -162,3 +162,56 @@ fn only_silent_network_commands_are_marked_background() {
     let json = serde_json::to_value(&seen[0]).unwrap();
     assert_eq!(json["background"], serde_json::json!(true));
 }
+
+#[test]
+fn run_raw_capped_gives_up_past_the_cap_and_keeps_small_output() {
+    let r = TestRepo::new();
+    r.commit_file("a.txt", &"x".repeat(100_000), "big");
+    let g = git();
+    let show = ["show", "HEAD:a.txt"];
+    // Past the cap: git is stopped and no output is kept.
+    assert!(g
+        .run_raw_capped(r.path(), None, &show, false, &[], 10_000)
+        .unwrap()
+        .is_none());
+    // Under the cap: same bytes as `run_raw`.
+    let out = g
+        .run_raw_capped(r.path(), None, &show, false, &[], 1_000_000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(out.stdout.len(), 100_000);
+    assert!(!out.truncated);
+    // A real failure is still an error.
+    let nope = ["show", "HEAD:nope"];
+    assert!(g
+        .run_raw_capped(r.path(), None, &nope, false, &[], 1_000_000)
+        .is_err());
+}
+
+#[test]
+fn run_raw_capped_never_returns_cut_output_as_complete() {
+    // Output just above the cap and small enough to sit in the pipe: git exits at once, possibly
+    // before the reader notices that it crossed the cap. Many threads make the race likely.
+    let r = TestRepo::new();
+    let size = 60_000;
+    r.commit_file("a.txt", &"x".repeat(size), "big");
+    let g = git();
+    std::thread::scope(|s| {
+        for t in 0..16 {
+            let (g, path) = (&g, r.path());
+            s.spawn(move || {
+                for i in 0..150 {
+                    let cap = size - 1 - ((i + t) % 8) * 500;
+                    let out = g
+                        .run_raw_capped(path, None, &["show", "HEAD:a.txt"], false, &[], cap)
+                        .unwrap();
+                    assert!(
+                        out.is_none(),
+                        "run {i}: cap {cap} gave {} bytes",
+                        out.map_or(0, |o| o.stdout.len())
+                    );
+                }
+            });
+        }
+    });
+}

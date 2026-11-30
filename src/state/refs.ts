@@ -29,6 +29,8 @@ async function loadLoop(repoId: string): Promise<Refs | undefined> {
     queued.delete(repoId);
     try {
       const r = await api.refs(repoId);
+      // `forgetRepoRefs` dropped the repo while this load ran: do not bring its entry back.
+      if (!inflight.has(repoId)) break;
       batch(() => {
         setCache(repoId, reconcile(r));
         setVersions(repoId, (v) => (v ?? 0) + 1);
@@ -57,6 +59,21 @@ export function refreshRefs(repoId: string): Promise<Refs | undefined> {
   });
   inflight.set(repoId, p);
   return p;
+}
+
+/** Drops everything kept for repos that are no longer in the workspace (call it when a project is removed). */
+export function forgetRepoRefs(repoIds: string[]): void {
+  batch(() => {
+    for (const id of repoIds) {
+      const t = timers.get(id);
+      if (t) clearTimeout(t);
+      timers.delete(id);
+      queued.delete(id);
+      inflight.delete(id);
+      setCache(id, undefined as unknown as Refs);
+      setVersions(id, undefined as unknown as number);
+    }
+  });
 }
 
 /** Loads the refs of every listed repo that is not cached yet; waits for loads already running. */

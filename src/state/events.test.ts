@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { anyRepoVersion, notifyRepoChanged, notifyWorkingTreeChanged, repoVersion, workingTreeVersion } from "./events";
+import { anyRepoVersion, forgetRepoVersions, notifyRepoChanged, notifyWorkingTreeChanged, repoVersion, workingTreeVersion } from "./events";
 
 describe("working tree version", () => {
   it("moves only the readers of the working tree, not the repo or the any-repo counters", () => {
@@ -20,5 +20,18 @@ describe("working tree version", () => {
     const wt = workingTreeVersion("wt-a");
     notifyRepoChanged("wt-a");
     expect(workingTreeVersion("wt-a")).toBe(wt);
+  });
+});
+
+describe("forgetRepoVersions", () => {
+  it("starts the counters of a forgotten repo from zero and leaves the others alone", () => {
+    notifyRepoChanged("fg-a");
+    notifyWorkingTreeChanged("fg-a");
+    notifyRepoChanged("fg-b");
+    expect(repoVersion("fg-a")).toBe(1);
+    forgetRepoVersions(["fg-a"]);
+    expect(repoVersion("fg-a")).toBe(0);
+    expect(workingTreeVersion("fg-a")).toBe(0);
+    expect(repoVersion("fg-b")).toBe(1);
   });
 });

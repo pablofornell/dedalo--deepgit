@@ -152,8 +152,9 @@ fn branch_hint(labels: &[RefLabel]) -> Option<u16> {
 }
 
 /// Runs `f` over `items` on a small pool of scoped threads, keeping the input order. Each item
-/// has its own result so one failure does not hide the others.
-fn parallel_map<T: Sync, R: Send>(
+/// has its own result so one failure does not hide the others, and a panic in `f` is that item's
+/// error. At most `MAX_PARALLEL` threads.
+pub fn parallel_map<T: Sync, R: Send>(
     items: &[T],
     f: impl Fn(&T) -> Result<R, GitError> + Sync,
 ) -> Vec<Result<R, GitError>> {
@@ -166,7 +167,8 @@ fn parallel_map<T: Sync, R: Send>(
             s.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(item) = items.get(i) else { break };
-                let r = f(item);
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(item)))
+                    .unwrap_or_else(|_| Err(GitError::Parse("log worker panicked".into())));
                 if let Ok(mut slot) = slots[i].lock() {
                     *slot = Some(r);
                 }

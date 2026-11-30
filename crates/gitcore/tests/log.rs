@@ -258,3 +258,22 @@ fn detached_head_gets_a_head_label_and_stash_is_labelled() {
         .iter()
         .any(|r| r.refs.iter().any(|l| l.kind == RefKind::Stash)));
 }
+
+#[test]
+fn parallel_map_keeps_order_and_turns_a_panic_into_that_items_error() {
+    let items: Vec<u32> = (0..20).collect();
+    let out = log::parallel_map(&items, |n| {
+        if *n == 7 {
+            panic!("boom");
+        }
+        Ok(*n * 2)
+    });
+    assert_eq!(out.len(), 20);
+    for (i, r) in out.iter().enumerate() {
+        if i == 7 {
+            assert!(r.is_err());
+        } else {
+            assert_eq!(*r.as_ref().unwrap(), i as u32 * 2);
+        }
+    }
+}
