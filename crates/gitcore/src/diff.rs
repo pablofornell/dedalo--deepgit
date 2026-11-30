@@ -13,9 +13,10 @@ use crate::status;
 pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 /// Diffs longer than this many lines are not parsed (`FileDiff::too_large`).
 pub const MAX_DIFF_LINES: usize = 20_000;
-/// A diff whose text passes `MAX_DIFF_LINES` times this many bytes is too large without
-/// finishing the read.
-const MAX_DIFF_LINE_BYTES: usize = 200;
+/// Safety ceiling: a diff of more bytes than this is too large without the rest being read. Far
+/// above what `MAX_DIFF_LINES` lines of real files take (CSV, SVG, lockfiles), so it only stops
+/// runaway output; the line limit stays the one that decides.
+const MAX_DIFF_BYTES: usize = 32 * 1024 * 1024;
 /// `file_content` returns at most this many bytes.
 pub const MAX_CONTENT_BYTES: usize = 2 * 1024 * 1024;
 
@@ -323,8 +324,6 @@ pub fn file_diff(
         hunks: Vec::new(),
         too_large: true,
     };
-    // A diff past the line limit is not parsed, so one far past it is not even read whole.
-    let max_bytes = MAX_DIFF_LINES * MAX_DIFF_LINE_BYTES;
     let Some(raw) = raw_file_diff_capped(
         git,
         repo,
@@ -333,7 +332,7 @@ pub fn file_diff(
         old_path,
         context,
         false,
-        Some(max_bytes),
+        Some(MAX_DIFF_BYTES),
     )?
     else {
         return Ok(too_large());

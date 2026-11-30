@@ -752,6 +752,16 @@ impl Git {
         let stdout = out.map(|r| r.finish(grace)).unwrap_or_default();
         let mut stderr = err.map(|r| r.finish(grace)).unwrap_or_default();
         let status = waited?;
+        // Git may have exited before the reader crossed the cap (or died of SIGPIPE once it
+        // did), so `wait` saw no overflow: the flag is read again now that the reader is done.
+        if over.load(Ordering::Relaxed) {
+            return Ok(RawOutput {
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+                code: -1,
+                truncated: true,
+            });
+        }
         if limits.is_some() {
             stderr = collapse_progress(&stderr);
         }

@@ -290,10 +290,10 @@ fn file_diff_marks_binary_and_too_large() {
 }
 
 #[test]
-fn file_diff_far_past_the_limit_is_too_large_without_buffering_it() {
+fn file_diff_with_long_lines_past_the_line_limit_is_too_large() {
     let r = TestRepo::new();
     r.commit_file("a.txt", "x\n", "root");
-    // About 5 MB of diff text, past the byte cap but also past the line limit.
+    // About 5 MB of diff text and past the line limit; under the byte ceiling.
     let big: String = (0..25_000)
         .map(|i| format!("{i} {}\n", "y".repeat(200)))
         .collect();

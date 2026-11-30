@@ -64,7 +64,8 @@ impl LogSessions {
     }
 
     /// Stores a session, evicting the least recently used ones while there are too many sessions
-    /// or too many rows in all. The new session itself is always kept.
+    /// or too many rows in all. The row budget never takes the new session nor the one used
+    /// before it: the UI opens the new session before it closes the one it still shows.
     pub fn open(
         &mut self,
         rows: Vec<CommitRow>,
@@ -76,9 +77,10 @@ impl LogSessions {
         self.next_id += 1;
         let total = rows.len() as u32;
         let mut held: usize = self.items.iter().map(|(_, s)| s.rows.len()).sum();
-        while !self.items.is_empty()
-            && (self.items.len() >= self.max || held + rows.len() > self.max_rows)
-        {
+        while !self.items.is_empty() && self.items.len() >= self.max {
+            held -= self.items.remove(0).1.rows.len();
+        }
+        while self.items.len() > 1 && held + rows.len() > self.max_rows {
             held -= self.items.remove(0).1.rows.len();
         }
         self.items.push((id, Arc::new(Session { rows })));
@@ -171,18 +173,19 @@ mod tests {
     }
 
     #[test]
-    fn total_rows_budget_evicts_oldest_but_never_the_new_session() {
+    fn total_rows_budget_evicts_old_sessions_but_keeps_the_two_most_recent() {
         let mut s = LogSessions::new(4).with_max_rows(10);
         s.open(rows(4), 1, false, vec![]);
         s.open(rows(4), 1, false, vec![]);
         assert_eq!(s.ids(), vec![1, 2]);
-        // 8 held + 4 > 10: the oldest goes, the second one (4 + 4) fits.
+        // 8 held + 4 > 10: the oldest goes; the one used before the new session stays.
         s.open(rows(4), 1, false, vec![]);
         assert_eq!(s.ids(), vec![2, 3]);
-        // Alone over the budget: everything else goes, but it is kept.
+        // Far over the budget: only the previous session and the new one are kept.
         let big = s.open(rows(25), 1, false, vec![]);
-        assert_eq!(s.ids(), vec![big.session_id]);
+        assert_eq!(s.ids(), vec![3, big.session_id]);
         assert!(s.get(big.session_id).is_some());
+        assert!(s.get(3).is_some());
     }
 
     #[test]

@@ -187,3 +187,31 @@ fn run_raw_capped_gives_up_past_the_cap_and_keeps_small_output() {
         .run_raw_capped(r.path(), None, &nope, false, &[], 1_000_000)
         .is_err());
 }
+
+#[test]
+fn run_raw_capped_never_returns_cut_output_as_complete() {
+    // Output just above the cap and small enough to sit in the pipe: git exits at once, possibly
+    // before the reader notices that it crossed the cap. Many threads make the race likely.
+    let r = TestRepo::new();
+    let size = 60_000;
+    r.commit_file("a.txt", &"x".repeat(size), "big");
+    let g = git();
+    std::thread::scope(|s| {
+        for t in 0..16 {
+            let (g, path) = (&g, r.path());
+            s.spawn(move || {
+                for i in 0..150 {
+                    let cap = size - 1 - ((i + t) % 8) * 500;
+                    let out = g
+                        .run_raw_capped(path, None, &["show", "HEAD:a.txt"], false, &[], cap)
+                        .unwrap();
+                    assert!(
+                        out.is_none(),
+                        "run {i}: cap {cap} gave {} bytes",
+                        out.map_or(0, |o| o.stdout.len())
+                    );
+                }
+            });
+        }
+    });
+}
