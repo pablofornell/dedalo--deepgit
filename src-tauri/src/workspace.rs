@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gitcore::discover::{is_definitely_not_repo, path_id};
+use gitcore::discover::{is_definitely_gone, is_definitely_not_repo, path_id};
 use gitcore::paths::strip_verbatim;
 use gitcore::{Project, RepoInfo, Workspace};
 use unicode_normalization::UnicodeNormalization;
@@ -187,17 +187,18 @@ pub fn replace_repos(ws: &mut Workspace, id: &str, fresh: Project) -> Option<Pro
 /// be read, holds something, and `.git` is definitely not found in it (`is_definitely_not_repo`).
 /// Everything else keeps the repo: a folder that is missing or empty (an unmounted mount point), an
 /// unreadable one, a network share that answers with an error, and a project folder that is missing.
-/// Those would come back, and a wrong prune would be saved. A repo folder that was really deleted
-/// leaves on the next rescan. Returns true when something was dropped. Looks at the file system, so
+/// Those would come back, and a wrong prune would be saved. A repo folder that was deleted goes too
+/// when its parent folder can be read and is not empty (`is_definitely_gone`). Returns true when something was dropped. Looks at the file system, so
 /// never call it with the workspace lock held.
 pub fn prune_stale_repos(project: &mut Project) -> bool {
     if !Path::new(&project.path).is_dir() {
         return false;
     }
     let before = project.repos.len();
-    project
-        .repos
-        .retain(|r| !is_definitely_not_repo(Path::new(&r.path)));
+    project.repos.retain(|r| {
+        let dir = Path::new(&r.path);
+        !(is_definitely_not_repo(dir) || is_definitely_gone(dir))
+    });
     project.repos.len() != before
 }
 
@@ -730,14 +731,22 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_or_empty_repo_folder_is_kept() {
-        // a mount point that is not mounted is a missing or an empty folder: the repo comes back with it
+    fn an_empty_repo_folder_or_one_below_an_empty_mount_is_kept_and_a_deleted_one_goes() {
+        // a mount point that is not mounted is an empty folder: the repo (and any repo below it) comes back with it
         let dir = tempfile::tempdir().unwrap();
-        let mut p = disk_project(dir.path(), &["gone", "mount"]);
-        std::fs::remove_dir_all(dir.path().join("gone")).unwrap();
+        let mut p = disk_project(dir.path(), &["gone", "mount", "ext/inner"]);
         std::fs::remove_dir_all(dir.path().join("mount")).unwrap();
         std::fs::create_dir(dir.path().join("mount")).unwrap();
+        std::fs::remove_dir_all(dir.path().join("ext")).unwrap();
+        std::fs::create_dir(dir.path().join("ext")).unwrap();
         assert!(!prune_stale_repos(&mut p));
+        assert_eq!(p.repos.len(), 4);
+
+        // a repo folder deleted from a project that still holds files is gone
+        std::fs::remove_dir_all(dir.path().join("gone")).unwrap();
+        assert!(prune_stale_repos(&mut p));
+        let names: Vec<_> = p.repos.iter().map(|r| r.name.as_str()).collect();
+        assert!(!names.contains(&"gone"));
         assert_eq!(p.repos.len(), 3);
     }
 

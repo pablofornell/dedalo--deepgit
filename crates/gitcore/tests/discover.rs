@@ -196,3 +196,23 @@ fn an_unreadable_folder_is_not_definitely_anything() {
         assert!(!answer);
     }
 }
+
+#[test]
+fn a_deleted_folder_is_definitely_gone_only_below_a_readable_non_empty_parent() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+
+    // a repo folder deleted from a project that still holds other files: gone
+    std::fs::write(r.join("README.md"), "x").unwrap();
+    assert!(discover::is_definitely_gone(&r.join("api")));
+
+    // a folder that exists is not gone
+    std::fs::create_dir_all(r.join("web")).unwrap();
+    assert!(!discover::is_definitely_gone(&r.join("web")));
+
+    // below an empty parent (an unmounted mount point) or a missing parent: unknown, not gone
+    let mount = r.join("mnt");
+    std::fs::create_dir_all(&mount).unwrap();
+    assert!(!discover::is_definitely_gone(&mount.join("repo")));
+    assert!(!discover::is_definitely_gone(&r.join("nowhere/repo")));
+}

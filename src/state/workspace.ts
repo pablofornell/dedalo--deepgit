@@ -150,6 +150,8 @@ export async function setActiveProject(projectId: string): Promise<void> {
  * one in the sorted list opens (the previous one when it was the last); with none left the shell shows `Welcome`.
  */
 export async function removeProject(projectId: string): Promise<void> {
+  // Let a switch that is still running land first, so `wasActive` and the successor are read from the screen it leaves.
+  await activeQueue;
   const sorted = sortedProjects();
   const at = sorted.findIndex((p) => p.id === projectId);
   const next = at < 0 ? undefined : (sorted[at + 1] ?? sorted[at - 1]);
