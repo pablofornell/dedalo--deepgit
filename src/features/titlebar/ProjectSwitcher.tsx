@@ -1,9 +1,9 @@
-/** Project switcher (DESIGN.md 5.1 #2): badge + name + chevron; the menu lists projects and the project actions. Ctrl+Alt+P. */
+/** Project switcher (DESIGN.md 5.1 #2): badge + name + chevron; the menu lists projects and the project actions. Ctrl+P (or Ctrl+Alt+P). */
 import { type JSX, onCleanup } from "solid-js";
 import { Icon, initials, openMenu, plural, toast, type MenuItem } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { confirmAction } from "../../state/dialogs";
-import { register } from "../../state/keymap";
+import { isOverlayOpen, register } from "../../state/keymap";
 import { activeProject, addProject, removeProject, rescanProjectNotify, setActiveProject, sortedProjects } from "../../state/workspace";
 import * as api from "../../api/tauri";
 
@@ -76,11 +76,17 @@ export function ProjectSwitcher(): JSX.Element {
     if (button) openMenu(button, items, { search: { placeholder: "Search projects", empty: "No projects match your search." } });
   };
 
-  const offs = [register("project.switch", "Ctrl+Alt+P", open, { title: "Switch project", group: "Global", allowInOverlay: true })];
+  // Ctrl+P is the main key. Inside a dialog or popup, plain Ctrl+P belongs to it (the file history dialog uses it to change
+  // the file), so the event goes on; Ctrl+Alt+P opens the switcher from anywhere, as before.
+  const onKey = (e?: KeyboardEvent): void | boolean => {
+    if (e && !e.altKey && isOverlayOpen()) return false;
+    open();
+  };
+  const offs = [register("project.switch", ["Ctrl+P", "Ctrl+Alt+P"], onKey, { title: "Switch project", group: "Global", allowInOverlay: true, allowInInput: true })];
   onCleanup(() => offs.forEach((off) => off()));
 
   return (
-    <button type="button" ref={button} class="dg-titlebar-dd dg-titlebar-project" aria-haspopup="menu" data-tip="Switch project" data-tip-shortcut="Ctrl+Alt+P" onClick={open}>
+    <button type="button" ref={button} class="dg-titlebar-dd dg-titlebar-project" aria-haspopup="menu" data-tip="Switch project" data-tip-shortcut="Ctrl+P" onClick={open}>
       <span class="dg-titlebar-badge">{initials(activeProject()?.name ?? "")}</span>
       <span class="dg-titlebar-dd-main">{activeProject()?.name}</span>
       <Icon name="chevronDown" size={14} class="dg-titlebar-chev" />

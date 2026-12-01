@@ -452,7 +452,7 @@ Order from left to right:
 | # | Element | Size | Behaviour |
 |---|---|---|---|
 | 1 | App mark | 20 × 20, left padding 10, right gap 8 | Click opens the app menu (File, Edit, View, Git, Help). |
-| 2 | Project switcher | height 30, radius 6, padding 0 6 0 10 | 20 × 20 project badge (two initials, gradient from project colour) + project name 13/600 + chevron 14. Click opens the project popup: recent projects, "Add project folder…", "Manage projects…". Shortcut `Ctrl+Alt+P`. |
+| 2 | Project switcher | height 30, radius 6, padding 0 6 0 10 | 20 × 20 project badge (two initials, gradient from project colour) + project name 13/600 + chevron 14. Click opens the project popup: recent projects, "Add project folder…", "Manage projects…". Shortcut `Ctrl+P` (also `Ctrl+Alt+P`). |
 | 3 | Branch widget | height 30 | Branch icon + current branch 13/600 + secondary text 12. Single repo: secondary text is the upstream state (`↑3 ↓1`). Multi-repo: secondary text is "N of M repos" (repos where this branch is current). Click opens the branch popup (5.20, rule 5). Shortcut `Ctrl+Shift+``. |
 | 4 | Separator | 1 × 20, `--dg-toolbar-separator`, margin 0 6 | — |
 | 5 | Fetch | 30 × 30, radius 6 | Fetch all repos of the project. Shows the fetch age ring (signature 11.4). |
@@ -968,7 +968,7 @@ Windows/Linux keys. On macOS, `Ctrl` becomes `Cmd` and `Alt` becomes `Option`.
 |---|---|---|
 | Global | `Shift Shift` / `Ctrl+K` | Search Everywhere |
 | Global | `Ctrl+Shift+A` | Find action |
-| Global | `Ctrl+Alt+P` | Switch project |
+| Global | `Ctrl+P`, `Ctrl+Alt+P` | Switch project |
 | Global | ``Ctrl+Shift+` `` | Branch popup |
 | Global | `Ctrl+T` | Fetch all repos of the project |
 | Global | `Ctrl+Shift+T` | Pull (focused repo; with `Alt`: all repos) |

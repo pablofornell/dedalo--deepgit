@@ -42,7 +42,7 @@ The project opens with the combined log of all repositories.
 Every repository looks the same: a repository icon and its name. DeepGit does not give repositories or projects a colour of their own.
 Colour has one meaning in the whole app: the state of things (added, modified, deleted, ahead, behind, error and so on).
 
-To add more projects later, use the project switcher in the title bar (`Ctrl+Alt+P`) and choose **Add project folder…**.
+To add more projects later, use the project switcher in the title bar (`Ctrl+P`) and choose **Add project folder…**.
 You can also click the **+** button in the sidebar header.
 
 ### Single repository and multi-repo projects
@@ -953,7 +953,7 @@ While a menu, popup or dialog is open, most shortcuts do not work.
 | `Shift` `Shift` or `Ctrl+K` | Search Everywhere |
 | `Ctrl+Shift+A` | Find action (Search Everywhere, Actions tab) |
 | `Ctrl+G` | Go to commit / hash (Search Everywhere, Commits tab) |
-| `Ctrl+Alt+P` | Switch project |
+| `Ctrl+P` or `Ctrl+Alt+P` | Switch project |
 | ``Ctrl+Shift+` `` | Branch popup |
 | `Ctrl+T` | Fetch all repositories |
 | `Ctrl+Shift+T` | Pull the focused repository |
