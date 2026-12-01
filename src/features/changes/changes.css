@@ -58,6 +58,7 @@
   position: relative; display: flex; align-items: center; gap: var(--dg-tree-icon-gap); height: 100%; min-width: 0;
   padding-left: calc(var(--dg-space-2) + var(--d, 0) * var(--dg-tree-indent)); padding-right: var(--dg-space-3);
   border-radius: var(--dg-tree-selection-radius); white-space: nowrap; user-select: none;
+  overflow: hidden; /* a long name never draws past the row (each text part ends in "…" first, see below) */
 }
 .dg-changes-row:hover { background-color: var(--dg-row-hover-bg); }
 .dg-changes-row.is-selected { background: var(--dg-selection-inactive-bg); color: var(--dg-selection-fg); }
@@ -96,21 +97,27 @@
 /* directory and file rows */
 .dg-changes-dirname { overflow: hidden; text-overflow: ellipsis; color: var(--dg-text); }
 .dg-changes-dircount { flex: none; font-size: var(--dg-font-size-small); color: var(--dg-text-secondary); font-variant-numeric: tabular-nums; }
-.dg-changes-name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; color: var(--st, var(--dg-text)); }
+/* A long row gives way in this order: the "from" label and the folder path (shrink 1000) before the file name (shrink 1). */
+.dg-changes-name { flex: 0 1 auto; min-width: 0; max-width: 70%; overflow: hidden; text-overflow: ellipsis; color: var(--st, var(--dg-text)); }
 .dg-changes-name.is-deleted { text-decoration: line-through; text-decoration-thickness: 1px; }
-.dg-changes-dir-dim { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--dg-font-size-medium); color: var(--dg-text-secondary); }
-.dg-changes-from { flex: none; font-size: var(--dg-font-size-small); color: var(--dg-text-secondary); }
+.dg-changes-dir-dim { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--dg-font-size-medium); color: var(--dg-text-secondary); }
+.dg-changes-from { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--dg-font-size-small); color: var(--dg-text-secondary); }
 .dg-changes-counts { display: inline-flex; align-items: center; gap: var(--dg-space-3); flex: none; font-size: var(--dg-font-size-small); font-variant-numeric: tabular-nums; }
 .dg-changes-add { color: var(--dg-status-added); }
 .dg-changes-del { color: var(--dg-status-deleted); }
 .dg-changes-bin { color: var(--dg-text-secondary); }
 
-/* hover actions: overlay at the right, over the counts */
-.dg-changes-actions { display: none; align-items: center; gap: var(--dg-space-1); position: absolute; right: var(--dg-space-2); top: 1px; bottom: 1px; padding-left: var(--dg-space-3); background-color: transparent; border-radius: var(--dg-action-button-radius); }
-.dg-changes-actions.is-header { display: inline-flex; position: static; padding: 0; background: none; }
+/* hover actions: at the right, in the place of the counts. They are part of the row flow (not an overlay), so a long name
+   ends in "…" before the buttons and no text shows under them; a short name does not move. Sticky (the row clips, so it is
+   their scroll box): in a very narrow list, where even the shortened name does not leave room, the buttons stay pinned to
+   the right edge and are never cut off. */
+.dg-changes-actions {
+  display: none; flex: none; align-items: center; gap: var(--dg-space-1); padding-left: var(--dg-space-3);
+  position: sticky; right: var(--dg-space-3);
+}
+.dg-changes-actions.is-header { display: inline-flex; padding: 0; }
 .dg-changes-row:hover .dg-changes-actions { display: inline-flex; }
-/* The box has no fill of its own (an opaque one would hide the hover and selection background of the row); the counts it covers are hidden instead. */
-.dg-changes-row:hover .dg-changes-counts, .dg-changes-row:hover .dg-changes-repo-counts { visibility: hidden; }
+.dg-changes-row:hover .dg-changes-counts, .dg-changes-row:hover .dg-changes-repo-counts { display: none; }
 .dg-changes-action-danger:hover:not(:disabled) .dg-icon { color: var(--dg-text-error); }
 /* conflicted rows: "Yours", "Theirs", "Merge…" */
 .dg-changes-txtact {
