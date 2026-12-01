@@ -209,30 +209,37 @@ fn pages_do_not_repeat_commits_with_unrelated_commits_and_a_rename_on_the_bounda
 #[test]
 fn a_side_branch_merged_in_is_paged_completely_and_a_conflict_resolution_is_listed() {
     let repo = TestRepo::new();
-    repo.commit_file("f", "a\nb\nc\nd\ne\nf\n", "c0");
+    // Each commit gets its own time: with equal dates (a fast machine, all in one second) `git log`
+    // may list a parent before its child, and the expected order below would not hold.
+    let at = |t: i64| Some(1_000 + t * 100);
+    let sh_at = |args: &[&str], t: i64| sh(repo.path(), args, at(t));
+    repo.commit_file_at("f", "a\nb\nc\nd\ne\nf\n", "c0", at(0));
     repo.sh(&["checkout", "-q", "-b", "side"]);
-    repo.commit_file("f", "s1\na\nb\nc\nd\ne\nf\n", "side1");
-    repo.commit_file("f", "s1\na\nb\nc\nd\ne\nf\ns2\n", "side2");
+    repo.commit_file_at("f", "s1\na\nb\nc\nd\ne\nf\n", "side1", at(1));
+    repo.commit_file_at("f", "s1\na\nb\nc\nd\ne\nf\ns2\n", "side2", at(2));
     repo.sh(&["checkout", "-q", "main"]);
-    repo.commit_file("other", "o\n", "main other");
-    repo.commit_file("f", "a\nb\nc\nd\ne\nf\nm1\n", "main f");
+    repo.commit_file_at("other", "o\n", "main other", at(3));
+    repo.commit_file_at("f", "a\nb\nc\nd\ne\nf\nm1\n", "main f", at(4));
     // a merge whose result differs from both parents (as a conflict resolution does)
     repo.sh(&["merge", "-q", "-s", "ours", "--no-commit", "side"]);
     repo.write("f", "s1\na\nb\nc\nd\ne\nf\ns2\nm1\n");
     repo.sh(&["add", "f"]);
-    repo.sh(&["commit", "-q", "-m", "merge"]);
+    sh_at(&["commit", "-q", "-m", "merge"], 5);
     // a clean merge that takes the file as one parent had it is not listed
     repo.sh(&["checkout", "-q", "-b", "other-branch", "HEAD~1"]);
-    repo.commit_file("unrelated", "u\n", "unrelated branch");
+    repo.commit_file_at("unrelated", "u\n", "unrelated branch", at(6));
     repo.sh(&["checkout", "-q", "main"]);
-    repo.sh(&[
-        "merge",
-        "-q",
-        "--no-ff",
-        "-m",
-        "clean merge",
-        "other-branch",
-    ]);
+    sh_at(
+        &[
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "clean merge",
+            "other-branch",
+        ],
+        7,
+    );
 
     let expected = ["merge", "main f", "side2", "side1", "c0"];
     for limit in [1, 2, 10] {
