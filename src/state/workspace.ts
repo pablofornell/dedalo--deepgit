@@ -126,7 +126,7 @@ function requestActive(projectId: string): [number, Promise<Project>] {
 
 /**
  * Makes a project the active one. The backend answers with the project as it is now (repos that stopped being repositories
- * are gone, a folder that became a repository again is found) and the store takes that. The busy indicator shows while it
+ * are gone, repositories made in its folder since it was last open join it) and the store takes that. The busy indicator shows while it
  * works (`withProjectBusy`). A project with no repository left opens with an empty list; the sidebar offers `git init`.
  */
 export async function setActiveProject(projectId: string): Promise<void> {

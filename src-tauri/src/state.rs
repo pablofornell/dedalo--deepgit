@@ -1,6 +1,6 @@
 //! Shared application state and the operations on projects that need it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
@@ -167,13 +167,14 @@ impl AppState {
     }
 
     /// The workspace as the app opens it. Only the active project is checked: the repos whose `.git` was
-    /// removed while DeepGit was closed leave it (`prune_project`), and a project left with no repo is
-    /// scanned again (its folder may be a repository again). The other projects are checked when they
-    /// are opened, so the start does not touch every folder (a slow share would hold it). Blocking.
+    /// removed while DeepGit was closed leave it (`prune_project`), and the repos made in its folder since
+    /// join it (`adopt_new_repos`, a scan of its folder; a project left with no repo gets the full scan). The
+    /// other projects are checked when they are opened, so the start does not scan every project folder
+    /// (a slow share would hold it). Blocking.
     pub fn open_workspace(&self) -> Workspace {
         if let Some(id) = self.workspace_snapshot().active_project_id {
             self.prune_project(&id);
-            self.rescan_if_empty(&id);
+            self.adopt_new_repos(&id);
         }
         self.workspace_snapshot()
     }
@@ -211,15 +212,58 @@ impl AppState {
         true
     }
 
-    /// Scans project `id` again when it has no repo (best effort: a missing folder stays as it is).
-    fn rescan_if_empty(&self, id: &str) {
-        let empty = lock(&self.workspace)
+    /// Scans the folder of project `id` and adds the repos that are not in its list yet (a clone or a
+    /// `git init` made outside DeepGit). The repos it has stay as they are: removal is the careful job
+    /// of `prune_project`, so an unmounted drive or an unreadable folder does not drop them. A project
+    /// with no repo left gets the full scan this way. The scan runs outside the workspace lock. Best
+    /// effort: a missing folder finds nothing. Returns true when repos were added.
+    fn adopt_new_repos(&self, id: &str) -> bool {
+        let Some(seen) = lock(&self.workspace)
             .projects
             .iter()
-            .any(|p| p.id == id && p.repos.is_empty());
-        if empty {
-            let _ = self.rescan_project(id);
+            .find(|p| p.id == id)
+            .cloned()
+        else {
+            return false;
+        };
+        let path = PathBuf::from(&seen.path);
+        if !path.is_dir() {
+            return false;
         }
+        let fresh = make_project(&path);
+        // A listed repo is also known by the id of its canonical path today: the scan names it that way when
+        // the path it was saved under now leads there another way (a folder moved behind a symlink, a case
+        // change on a case-insensitive drive), and it must not show twice.
+        let canonical: HashSet<String> = seen
+            .repos
+            .iter()
+            .filter_map(|r| gitcore::paths::canonicalize(Path::new(&r.path)).ok())
+            .map(|c| repo_id(&c))
+            .collect();
+        {
+            let mut ws = lock(&self.workspace);
+            let Some(p) = ws.projects.iter_mut().find(|p| p.id == id) else {
+                return false;
+            };
+            let listed: HashSet<&str> = p.repos.iter().map(|r| r.id.as_str()).collect();
+            let new: Vec<_> = fresh
+                .repos
+                .into_iter()
+                .filter(|r| !listed.contains(r.id.as_str()) && !canonical.contains(&r.id))
+                .collect();
+            if new.is_empty() {
+                return false;
+            }
+            p.repos.extend(new);
+            if let Err(e) = self.persist(&ws) {
+                tracing::warn!(
+                    "cannot save the workspace with the new repos: {}",
+                    e.message
+                );
+            }
+        }
+        self.refresh_repos();
+        true
     }
 
     /// What the "Initialize a Git repository?" dialog shows for the folder at `path`.
@@ -401,8 +445,8 @@ impl AppState {
     }
 
     /// Makes project `id` the active one and returns it as it is now: repos that stopped being
-    /// repositories are dropped, and a project left with no repo is scanned again (its folder may be a
-    /// repository again). The id is saved first, quickly; the folder checks come after, outside the
+    /// repositories are dropped, and the repos made in its folder since it was last open join it
+    /// (`adopt_new_repos`). The id is saved first, quickly; the folder checks come after, outside the
     /// workspace lock. Only this project is checked. Blocking.
     pub fn set_active_project(&self, id: &str) -> Result<Project, ApiError> {
         let saved = {
@@ -413,7 +457,7 @@ impl AppState {
             self.persist(&ws)
         };
         self.prune_project(id);
-        self.rescan_if_empty(id);
+        self.adopt_new_repos(id);
         let project = lock(&self.workspace)
             .projects
             .iter()
@@ -1079,5 +1123,66 @@ mod tests {
         assert_eq!(ws.projects[0].repos.len(), 1);
         assert_eq!(st.set_active_project(&added.id).unwrap().repos.len(), 1);
         assert_eq!(st.workspace_snapshot().projects.len(), 1);
+    }
+
+    #[test]
+    fn opening_a_project_finds_the_repositories_made_in_it_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = state(dir.path());
+        let proj = dir.path().join("proj");
+        init_repo(&proj.join("app"));
+        let added = st.add_project(proj.to_str().unwrap()).unwrap();
+        assert_eq!(added.repos.len(), 1);
+        let other = dir.path().join("other");
+        init_repo(&other);
+        let second = st.add_project(other.to_str().unwrap()).unwrap();
+        st.set_active_project(&second.id).unwrap();
+
+        // a clone or `git init` outside DeepGit, while another project is open
+        init_repo(&proj.join("lib"));
+        let shown = st.set_active_project(&added.id).unwrap();
+        let mut names: Vec<_> = shown.repos.iter().map(|r| r.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["app", "lib"]);
+        assert!(shown.repos.iter().all(|r| st.repo(&r.id).is_ok()));
+        // the known repo keeps its entry (id and name), and the result is saved
+        assert_eq!(shown.repos[0], added.repos[0]);
+        assert_eq!(
+            state(dir.path()).workspace_snapshot().projects[0]
+                .repos
+                .len(),
+            2
+        );
+
+        // the same when DeepGit starts with the project active
+        init_repo(&proj.join("tools"));
+        let ws = state(dir.path()).open_workspace();
+        let p = ws.projects.iter().find(|p| p.id == added.id).unwrap();
+        assert_eq!(p.repos.len(), 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_repo_saved_under_a_path_that_now_leads_there_another_way_is_not_listed_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = state(dir.path());
+        let proj = dir.path().join("real").join("proj");
+        init_repo(&proj.join("app"));
+        let added = st.add_project(proj.to_str().unwrap()).unwrap();
+        // saved before the folder moved: the old path is now a symlink to the new place
+        std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("old")).unwrap();
+        let old_app = gitcore::paths::canonicalize(dir.path())
+            .unwrap()
+            .join("old")
+            .join("proj")
+            .join("app");
+        {
+            let mut ws = lock(&st.workspace);
+            let r = &mut ws.projects[0].repos[0];
+            r.path = old_app.to_string_lossy().into_owned();
+            r.id = gitcore::discover::path_id(&r.path); // the id it was saved with
+        }
+        let shown = st.set_active_project(&added.id).unwrap();
+        assert_eq!(shown.repos.len(), 1, "{:?}", shown.repos);
     }
 }
