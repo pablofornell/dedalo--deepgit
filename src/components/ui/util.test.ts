@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { joinRepoPath } from "./util";
+import { breakAfterSeparators, joinRepoPath } from "./util";
 
 describe("joinRepoPath", () => {
   it("joins a POSIX folder with a slash", () => {
@@ -24,5 +24,18 @@ describe("joinRepoPath", () => {
 
   it("joins a file of the root folder", () => {
     expect(joinRepoPath("/", "a.ts")).toBe("/a.ts");
+  });
+});
+
+describe("breakAfterSeparators", () => {
+  it("adds a break opportunity after each slash and backslash of a path", () => {
+    expect(breakAfterSeparators("target/classes/A.class")).toBe("target/\u200Bclasses/\u200BA.class");
+    expect(breakAfterSeparators("C:\\work\\a.txt")).toBe("C:\\\u200Bwork\\\u200Ba.txt");
+  });
+
+  it("leaves text without separators, a trailing slash and spaced slashes as they are", () => {
+    expect(breakAfterSeparators("Stage all")).toBe("Stage all");
+    expect(breakAfterSeparators("docs/")).toBe("docs/");
+    expect(breakAfterSeparators("a / b")).toBe("a / b");
   });
 });

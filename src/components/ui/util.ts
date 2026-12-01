@@ -106,3 +106,11 @@ export function joinNames(names: string[], max = 3): string {
   }
   return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
 }
+
+/**
+ * `text` with a line-break opportunity (a zero-width space) after each `/` and `\`, so a long path in a narrow box wraps
+ * at a folder boundary instead of running past the box. Only for display: the text looks the same.
+ */
+export function breakAfterSeparators(text: string): string {
+  return text.replace(/([/\\])(?=\S)/g, "$1\u200B");
+}

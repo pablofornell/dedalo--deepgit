@@ -210,7 +210,8 @@
   background: var(--dg-tooltip-bg); color: var(--dg-tooltip-fg); box-shadow: var(--dg-popup-shadow);
   font-size: var(--dg-font-size-medium); line-height: calc(16 * var(--dg-u));
 }
-.dg-tooltip-text { white-space: pre-line; }
+/* A long path wraps at a folder boundary (`breakAfterSeparators`); a word longer than the box breaks anywhere, so text never runs past it. */
+.dg-tooltip-text { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- Dialog */
 .dg-scrim {

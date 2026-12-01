@@ -11,6 +11,7 @@
 import { type Accessor, type JSX, createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { Kbd } from "./Kbd";
+import { breakAfterSeparators } from "./util";
 
 export interface TooltipValue {
   text?: string;
@@ -137,7 +138,7 @@ export function TooltipHost(): JSX.Element {
             role="tooltip"
             style={{ left: (pos()?.left ?? s().x) + "px", top: (pos()?.top ?? s().y) + "px", visibility: pos() ? "visible" : "hidden" }}
           >
-            <span class="dg-tooltip-text">{s().text}</span>
+            <span class="dg-tooltip-text">{breakAfterSeparators(s().text)}</span>
             <Show when={s().shortcut}>
               <Kbd keys={s().shortcut as string} />
             </Show>
