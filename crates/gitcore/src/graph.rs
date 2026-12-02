@@ -111,6 +111,8 @@ pub fn layout_with_hints<K: Clone + Eq>(
             .max()
             .unwrap_or(0)
             .max(node as u16);
+        // A log session keeps every row; growth slack would add about 40% to the segment bytes.
+        segments.shrink_to_fit();
         out.push(GraphRow {
             node: node as u16,
             color: node_color,

@@ -1,6 +1,7 @@
 mod auth;
 mod commands;
 mod logsession;
+pub mod memory;
 mod sidebuttons;
 mod state;
 mod watcher;

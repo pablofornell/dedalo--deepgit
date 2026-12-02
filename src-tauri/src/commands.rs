@@ -15,6 +15,7 @@ use gitcore::{
 use gitcore::{AuthMode, GitError};
 use tauri::{AppHandle, Emitter, State};
 
+use crate::memory;
 use crate::state::{api_error, lock, AppState};
 
 type St<'a> = State<'a, Arc<AppState>>;
@@ -152,11 +153,14 @@ pub async fn log_open(state: St<'_>, query: LogQuery) -> Res<LogSessionInfo> {
         .map(|id| state.repo(id))
         .collect::<Res<Vec<_>>>()?;
     let st = state.inner().clone();
-    blocking(move || {
+    let info = blocking(move || {
         let (rows, max_lanes, truncated, skipped) = log::load(&st.git, &repos, &query)?;
         Ok(lock(&st.sessions).open(rows, max_lanes, truncated, skipped))
     })
-    .await
+    .await;
+    // The build buffers are free now, and the open may have evicted older sessions.
+    memory::release_free_heap();
+    info
 }
 
 #[tauri::command]
@@ -188,6 +192,7 @@ pub async fn log_find(
 #[tauri::command]
 pub async fn log_close(state: St<'_>, session_id: u64) -> Res<()> {
     lock(&state.sessions).close(session_id);
+    memory::release_free_heap();
     Ok(())
 }
 

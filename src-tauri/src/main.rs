@@ -7,5 +7,6 @@ fn main() {
     if let Some(code) = askpass::run_from_env() {
         std::process::exit(code);
     }
+    deepgit_lib::memory::tune_heap();
     deepgit_lib::run()
 }
