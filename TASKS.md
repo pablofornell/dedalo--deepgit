@@ -52,3 +52,6 @@
 - [x] **Local changes: rectangle selection:** Drag on rows or empty space to select several files (`Shift` adds, `Ctrl` toggles, auto-scroll at the edges).
 - [x] **Local changes: stash selected files:** "Stash N files…" button and context menu item stash only the selected files (all changes when nothing is selected).
 - [x] **Project filter:** Search field at the top of the Projects dropdown (case-insensitive, live, focused on open, Up/Down/Enter/Esc, empty state). The earlier repository filter in the sidebar was removed.
+
+## 11. Memory
+- [ ] **TODO — Automatic memory test (Windows and Linux):** Measure the RAM of the app and its web processes with repos of different sizes on `windows-latest` and `ubuntu-24.04` in CI, and fail above a limit. Plan and reference numbers: `scripts/memory-test/README.md`.
