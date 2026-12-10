@@ -10,7 +10,7 @@ use gitcore::{
     CommitDetails, CommitRow, ConflictEntry, ConflictSide, ConflictVersions, DiffSpec, FileDiff,
     FileHistory, FileImages, FileList, Git, HunkRef, IgnoreBlock, IgnoreFile, IgnoreTarget,
     InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, Refs, RepoChanged, RepoInfo,
-    RepoSummary, ResetMode, StashUntracked, TextFile, WorkingTree, Workspace,
+    RepoSummary, ResetMode, RevTree, StashUntracked, TextFile, WorkingTree, Workspace,
 };
 use gitcore::{AuthMode, GitError};
 use tauri::{AppHandle, Emitter, State};
@@ -290,6 +290,16 @@ pub async fn file_images(
 #[tauri::command]
 pub async fn list_files(state: St<'_>, repo_id: String) -> Res<FileList> {
     read(&state, &repo_id, gitfiles::list_files).await
+}
+
+/// The files of a revision (a remote branch for "Remote files"), as a clean clone has them, and
+/// how the worktree differs from it.
+#[tauri::command]
+pub async fn rev_tree(state: St<'_>, repo_id: String, rev: String) -> Res<RevTree> {
+    read(&state, &repo_id, move |g, r| {
+        gitcore::tree::rev_tree(g, r, &rev)
+    })
+    .await
 }
 
 /// The commits that touched one file, following renames (`git log --follow`), newest first.

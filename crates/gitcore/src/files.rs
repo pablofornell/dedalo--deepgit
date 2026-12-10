@@ -83,7 +83,7 @@ fn cap_list(
 
 /// Collects the ignored entries that git prints. An entry inside an ignored folder that is
 /// already in the list is dropped. Stops at `max` entries.
-struct IgnoredEntries {
+pub(crate) struct IgnoredEntries {
     max: usize,
     kept: BTreeSet<String>,
     /// The folder entries (they end with "/") that are in `kept`.
@@ -92,7 +92,7 @@ struct IgnoredEntries {
 }
 
 impl IgnoredEntries {
-    fn new(max: usize) -> Self {
+    pub(crate) fn new(max: usize) -> Self {
         IgnoredEntries {
             max,
             kept: BTreeSet::new(),
@@ -102,7 +102,7 @@ impl IgnoredEntries {
     }
 
     /// Takes one entry. Returns false when the list is full: the caller stops reading.
-    fn push(&mut self, path: &str) -> bool {
+    pub(crate) fn push(&mut self, path: &str) -> bool {
         let inside = path
             .match_indices('/')
             .any(|(i, _)| i + 1 < path.len() && self.dirs.contains(&path[..=i]));
@@ -122,7 +122,7 @@ impl IgnoredEntries {
 
     /// The entries and the truncation flag. Git can print a folder after some of its entries, so
     /// this drops what lies inside a folder entry once more, on the sorted list.
-    fn finish(self) -> (BTreeSet<String>, bool) {
+    pub(crate) fn finish(self) -> (BTreeSet<String>, bool) {
         let mut out = BTreeSet::new();
         let mut last_dir: Option<&str> = None;
         for p in &self.kept {

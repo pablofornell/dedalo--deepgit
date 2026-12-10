@@ -201,6 +201,13 @@ export interface FileHistoryProps {
   path?: string;
 }
 
+export interface RemoteFilesProps {
+  /** The repo whose files to show. */
+  repoId: string;
+  /** The revision to show, for example "origin/main". Without it: the upstream of the checked-out branch. */
+  rev?: string;
+}
+
 export interface IgnoreProps {
   repoId: string;
   /** The files and folders to ignore. `path` is relative to the repo. */
@@ -255,6 +262,7 @@ export interface DialogRegistry {
   mergeFile: { props: MergeFileProps; result: MergeFileResult };
   quickEdit: { props: QuickEditProps; result: void };
   fileHistory: { props: FileHistoryProps; result: void };
+  remoteFiles: { props: RemoteFilesProps; result: void };
   renameProject: { props: RenameProjectProps; result: RenameProjectResult };
   ignore: { props: IgnoreProps; result: IgnoreResult };
   ignoreTemplates: { props: IgnoreTemplatesProps; result: IgnoreTemplatesResult };

@@ -462,6 +462,72 @@ pub struct FileList {
     pub truncated: bool,
 }
 
+/// What a tree entry of a revision is.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TreeEntryKind {
+    File,
+    Symlink,
+    Submodule,
+}
+
+/// How the worktree holds a file of the revision.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum TreeLocalState {
+    /// The disk has the same content.
+    Same,
+    /// The disk or the index has other content, or another mode.
+    Modified,
+    /// Not on the disk.
+    Missing,
+}
+
+/// One file of a revision (`rev_tree`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RevTreeFile {
+    pub path: String,
+    pub kind: TreeEntryKind,
+    /// Bytes. None for a submodule.
+    pub size: Option<u64>,
+    pub local: TreeLocalState,
+}
+
+/// Why a path of the disk is not in the revision.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LocalOnlyKind {
+    /// Tracked here (committed or staged), not in the revision.
+    Added,
+    /// Not tracked and not ignored.
+    Untracked,
+    /// Ignored. A path that ends with "/" is a whole folder.
+    Ignored,
+}
+
+/// A path of the disk that the revision does not have.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalOnlyFile {
+    pub path: String,
+    pub kind: LocalOnlyKind,
+}
+
+/// The files of a revision, as a clean clone has them, and what the disk has that the revision has not.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RevTree {
+    /// The commit the revision names.
+    pub oid: String,
+    /// Sorted by bytes.
+    pub files: Vec<RevTreeFile>,
+    /// Sorted by bytes.
+    pub local_only: Vec<LocalOnlyFile>,
+    /// More than 100 000 entries in a list: it stops there.
+    pub truncated: bool,
+}
+
 /// The file that `append_ignore_rules` writes: `.gitignore` at the repo root, `.git/info/exclude`
 /// (this repository only, not shared), or git's global excludes file (every repository of this computer).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

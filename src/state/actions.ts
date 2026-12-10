@@ -1013,6 +1013,16 @@ export async function fileHistory(repoId: string, path?: string): Promise<void> 
   await showDialog("fileHistory", path ? { repoId, path } : { repoId });
 }
 
+/**
+ * Opens "Remote files" (dialog "remoteFiles"): the files of a remote branch as a clean clone has them, without the untracked and
+ * ignored files of the disk, with a mark on each file that differs on the disk. Without `rev` it shows the upstream of the
+ * checked-out branch.
+ */
+export async function remoteFiles(repoId: string, rev?: string): Promise<void> {
+  if (!repoById(repoId)) return;
+  await showDialog("remoteFiles", rev ? { repoId, rev } : { repoId });
+}
+
 /** Renames a project (dialog "renameProject"; the active project when no id is given). The sidebar card renames in place instead. */
 export async function renameProject(projectId?: string): Promise<void> {
   const id = projectId ?? activeProject()?.id;

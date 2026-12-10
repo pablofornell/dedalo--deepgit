@@ -20,6 +20,7 @@ pub mod refs;
 pub mod runner;
 pub mod state;
 pub mod status;
+pub mod tree;
 
 pub use auth::{AuthBroker, AuthContext, AuthMode, AuthOp, AuthOutcome, AuthTicket};
 pub use error::GitError;

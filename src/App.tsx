@@ -10,6 +10,7 @@ import { registerAllDialogs } from "./features/dialogs";
 import { DiffViewer } from "./features/diff/DiffViewer";
 import { registerHistoryDialogs } from "./features/history";
 import { registerMergeDialogs } from "./features/merge";
+import { registerRemoteDialogs } from "./features/remote";
 import { SearchEverywhere } from "./features/palette/SearchEverywhere";
 import { SettingsHost, registerSettings } from "./features/settings";
 import { Shell } from "./features/shell/Shell";
@@ -33,6 +34,7 @@ export default function App(): JSX.Element {
     registerSettings();
     registerMergeDialogs();
     registerHistoryDialogs(DiffViewer);
+    registerRemoteDialogs();
     registerGlobalShortcuts();
     onCleanup(installKeymap());
     onCleanup(startNavigation());

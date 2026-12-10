@@ -32,6 +32,13 @@ The backend is written in Rust and runs the `git` command-line program. The inte
 - Jump from change to change with `F7` and `Shift+F7`.
 - Stage, unstage and discard single hunks.
 
+### Remote files
+
+- See a branch of the remote (for example `origin/main`) as a clean clone has it. Untracked and ignored files of your disk are not in the tree.
+- Files that are different on your disk have a mark: `M` (other content) or `D` (not on your disk). A switch adds, dimmed, the files that only your disk has.
+- Read each file of the branch with syntax colours. Fetch from the same window to see the newest state.
+- Open it from the Local changes header, the repository or remote branch menu in the sidebar, or Search Everywhere ("Browse remote files").
+
 ### Local changes and commit
 
 - Two fixed zones, Unstaged and Staged, that stay on screen when one is empty. Conflicted files are in Unstaged. Files are grouped by repository.

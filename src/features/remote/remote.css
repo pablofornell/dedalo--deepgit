@@ -1,0 +1,120 @@
+/* Remote files (dialog "remoteFiles"): branch picker and folder tree on the left, file content on the right. Prefix dg-remote-. Use tokens only. */
+
+/* ---- window: a size that follows the viewport, so the dialog does not jump between its states */
+.dg-remote-scrim { place-items: center; padding: 0; }
+.dg-remote-window {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; outline: 0; overflow: hidden;
+  width: min(1280px, calc(100vw - 48px)); height: min(780px, calc(100vh - 64px));
+  border-radius: var(--dg-dialog-radius); background: var(--dg-dialog-bg); border: 1px solid var(--dg-popup-border); box-shadow: var(--dg-popup-shadow);
+  animation: dg-scale-in var(--dg-dur-base) var(--dg-ease-out);
+}
+
+/* ---- header: icon, title, the branch and its commit, repository */
+.dg-remote-head {
+  display: flex; align-items: center; gap: var(--dg-space-4); flex: none; height: calc(40 * var(--dg-u)); padding: 0 var(--dg-space-5) 0 var(--dg-space-7);
+  border-bottom: 1px solid var(--dg-island-header-border); background: linear-gradient(90deg, var(--dg-accent-wash-soft), transparent 50%);
+}
+.dg-remote-head-icon { flex: none; color: var(--dg-icon-secondary); }
+.dg-remote-title { flex: none; font-size: var(--dg-font-size-h4); font-weight: var(--dg-weight-semibold); line-height: calc(20 * var(--dg-u)); }
+.dg-remote-rev {
+  display: flex; align-items: baseline; gap: var(--dg-space-3); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--dg-font-size-h4); line-height: calc(20 * var(--dg-u)); color: var(--dg-text-secondary);
+}
+.dg-remote-oid { font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono-small); color: var(--dg-log-hash-fg); }
+
+/* ---- body: two columns */
+.dg-remote-body { flex: 1; min-height: 0; display: flex; }
+.dg-remote-left {
+  flex: none; width: var(--dg-history-list-width); min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  border-right: 1px solid var(--dg-island-header-border);
+}
+.dg-remote-right { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dg-remote-right .dg-empty { flex: 1; }
+
+/* ---- controls: repository, branch + fetch, filter */
+.dg-remote-controls { flex: none; display: flex; flex-direction: column; gap: var(--dg-space-3); padding: var(--dg-space-4); border-bottom: 1px solid var(--dg-island-header-border); }
+.dg-remote-revline { display: flex; align-items: center; gap: var(--dg-space-3); min-width: 0; }
+.dg-remote-revpick { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* ---- summary: file count and the local differences. Fixed height, so the tree does not move when chips come and go. */
+.dg-remote-summary {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-3); height: var(--dg-control-height-small); padding: 0 var(--dg-space-5);
+  color: var(--dg-text-muted); font-size: var(--dg-font-size-small); border-bottom: 1px solid var(--dg-island-header-border); white-space: nowrap; overflow: hidden;
+}
+.dg-remote-summary-files { flex: none; font-variant-numeric: tabular-nums; }
+.dg-remote-chip {
+  flex: none; display: inline-flex; align-items: center; height: calc(16 * var(--dg-u)); padding: 0 var(--dg-space-3); border-radius: var(--dg-pill-radius);
+  font-size: var(--dg-font-size-small); font-variant-numeric: tabular-nums; border: 1px solid transparent; white-space: nowrap;
+}
+.dg-remote-chip.is-modified { background: var(--dg-info-wash); color: var(--dg-info-fg); border-color: var(--dg-info-border); }
+.dg-remote-chip.is-missing { background: var(--dg-danger-wash); color: var(--dg-danger-fg); border-color: var(--dg-danger-border); }
+.dg-remote-chip.is-local { background: var(--dg-neutral-wash); color: var(--dg-neutral-fg); border-color: var(--dg-neutral-border); }
+
+/* ---- tree rows */
+.dg-remote-tree { background: var(--dg-island-bg); }
+.dg-remote-node-icon { flex: none; color: var(--dg-icon-secondary); }
+.dg-remote-node-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-remote-row.is-local .dg-remote-node-name, .dg-remote-row.is-local .dg-remote-node-icon { color: var(--dg-text-muted); }
+.dg-remote-row.is-local .dg-remote-node-name { font-style: italic; }
+.dg-remote-row.is-missing .dg-remote-node-name { text-decoration: line-through; text-decoration-color: var(--dg-text-muted); }
+.dg-remote-mark {
+  flex: none; margin-left: auto; padding-right: var(--dg-space-3); font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono-small);
+  font-weight: var(--dg-weight-semibold);
+}
+.dg-remote-mark.is-modified { color: var(--dg-status-modified); }
+.dg-remote-mark.is-missing { color: var(--dg-status-deleted); }
+.dg-remote-mark.is-added { color: var(--dg-status-added); }
+.dg-remote-mark.is-untracked { color: var(--dg-status-untracked); }
+.dg-remote-mark.is-ignored { color: var(--dg-status-ignored); }
+.dg-remote-dot { flex: none; width: calc(6 * var(--dg-u)); height: calc(6 * var(--dg-u)); border-radius: 50%; margin-left: var(--dg-space-2); }
+.dg-remote-dot.is-changed { background: var(--dg-status-modified); }
+.dg-remote-tag { flex: none; margin-left: auto; padding-right: var(--dg-space-3); color: var(--dg-text-muted); font-size: var(--dg-font-size-small); font-style: italic; }
+
+/* ---- the local-only switch under the tree */
+.dg-remote-local { flex: none; display: flex; align-items: center; min-height: var(--dg-control-height-small); padding: var(--dg-space-3) var(--dg-space-5); border-top: 1px solid var(--dg-island-header-border); }
+.dg-remote-muted { color: var(--dg-text-muted); font-variant-numeric: tabular-nums; }
+
+/* ---- notes in the list area: loading, error, nothing */
+.dg-remote-note-box {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--dg-space-4);
+  padding: var(--dg-space-7); text-align: center; color: var(--dg-text-muted); font-size: var(--dg-font-size-medium);
+}
+.dg-remote-note-actions { display: flex; gap: var(--dg-space-3); }
+.dg-remote-state { flex: 1; display: grid; place-items: center; color: var(--dg-text-muted); }
+
+/* ---- the file: header and content */
+.dg-remote-file-head {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-4); height: calc(40 * var(--dg-u)); padding: 0 var(--dg-space-5);
+  border-bottom: 1px solid var(--dg-island-header-border); font-size: var(--dg-font-size-medium);
+}
+.dg-remote-file-path { display: flex; min-width: 0; white-space: nowrap; }
+.dg-remote-file-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dg-text-secondary); }
+.dg-remote-file-name { flex: none; font-weight: var(--dg-weight-semibold); }
+.dg-remote-cut {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-3); padding: var(--dg-space-3) var(--dg-space-5);
+  background: var(--dg-info-wash-soft); color: var(--dg-text-secondary); font-size: var(--dg-font-size-small); border-bottom: 1px solid var(--dg-island-header-border);
+}
+.dg-remote-code-box { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--dg-editor-bg); }
+/* The rows are absolute: the spacer gets the width of the widest line, so a long line scrolls sideways. */
+.dg-remote-lines { font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono); line-height: var(--dg-line-height-code); }
+.dg-remote-lines .dg-vlist-spacer { width: calc((var(--dg-remote-cols, 80) + var(--dg-remote-gutter, 3) + 4) * 1ch + var(--dg-space-7) * 2); }
+.dg-remote-line { display: flex; height: 100%; white-space: pre; }
+.dg-remote-ln {
+  position: sticky; left: 0; flex: none; box-sizing: content-box; width: calc(var(--dg-remote-gutter, 3) * 1ch); padding: 0 var(--dg-space-4) 0 var(--dg-space-5);
+  text-align: right; color: var(--dg-editor-line-number); background: var(--dg-editor-bg); user-select: none;
+}
+.dg-remote-code { color: var(--dg-editor-fg); padding-left: var(--dg-space-4); }
+
+/* ---- syntax (editor tokens) */
+.dg-remote-t-kw { color: var(--dg-editor-keyword); }
+.dg-remote-t-str { color: var(--dg-editor-string); }
+.dg-remote-t-num { color: var(--dg-editor-number); }
+.dg-remote-t-com { color: var(--dg-editor-comment); }
+.dg-remote-t-fn { color: var(--dg-editor-function); }
+.dg-remote-t-type { color: var(--dg-editor-type); }
+.dg-remote-t-field { color: var(--dg-editor-field); }
+.dg-remote-t-meta { color: var(--dg-editor-metadata); }
+
+/* ---- footer */
+.dg-remote-foot { flex: none; display: flex; align-items: center; gap: var(--dg-space-4); height: calc(48 * var(--dg-u)); padding: 0 var(--dg-space-6); border-top: 1px solid var(--dg-island-header-border); }
+.dg-remote-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dg-text-secondary); font-size: var(--dg-font-size-medium); }

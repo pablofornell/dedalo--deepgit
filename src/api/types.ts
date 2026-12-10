@@ -324,6 +324,40 @@ export interface FileList {
   truncated: boolean;
 }
 
+/** What a tree entry of a revision is. */
+export type TreeEntryKind = "file" | "symlink" | "submodule";
+/** How the worktree holds a file of the revision: the same content, other content (disk or index), or not on the disk. */
+export type TreeLocalState = "same" | "modified" | "missing";
+
+/** One file of a revision (`rev_tree`). */
+export interface RevTreeFile {
+  path: string;
+  kind: TreeEntryKind;
+  /** Bytes. null for a submodule. */
+  size: number | null;
+  local: TreeLocalState;
+}
+
+/** Why a path of the disk is not in the revision: tracked here only (`added`), untracked, or ignored (a path that ends with "/" is a whole folder). */
+export type LocalOnlyKind = "added" | "untracked" | "ignored";
+
+export interface LocalOnlyFile {
+  path: string;
+  kind: LocalOnlyKind;
+}
+
+/** The files of a revision as a clean clone has them, and what the disk has that the revision has not (`rev_tree`). */
+export interface RevTree {
+  /** The commit the revision names. */
+  oid: string;
+  /** Sorted by bytes. */
+  files: RevTreeFile[];
+  /** Sorted by bytes. */
+  localOnly: LocalOnlyFile[];
+  /** More than 100 000 entries in a list: it stops there. */
+  truncated: boolean;
+}
+
 /** One commit of the history of a single file. */
 export interface FileHistoryEntry {
   oid: string;

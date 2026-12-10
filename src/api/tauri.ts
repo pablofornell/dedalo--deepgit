@@ -14,7 +14,7 @@
  */
 import type {
   ApiErrorShape, AuthNotice, AuthPrompt, CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, ConflictEntry, ConflictSide, ConflictVersions,
-  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileHistory, FileImages, FileList, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
+  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileHistory, FileImages, FileList, RevTree, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
   ResetMode, StashUntracked, TextFile, Workspace, WorkingTree,
 } from "./types";
 
@@ -116,6 +116,8 @@ export const fileContent = (repoId: string, rev: string | null, path: string) =>
 export const lastCommitMessage = (repoId: string) => invoke<string>("last_commit_message", { repoId });
 /** Tracked and untracked files of the worktree, without the ignored ones (those come apart in `ignored`). Sorted by path. */
 export const listFiles = (repoId: string) => invoke<FileList>("list_files", { repoId });
+/** The files of `rev` (for example "origin/main") as a clean clone has them, and how the worktree differs. */
+export const revTree = (repoId: string, rev: string) => invoke<RevTree>("rev_tree", { repoId, rev });
 /**
  * The commits of the current branch that touched one file, newest first, following renames (`git log --follow`).
  * `limit` 0 is the default page (200, at most 1000); the next page is `skip + entries.length`. A path git does not know has no entries.

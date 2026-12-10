@@ -62,6 +62,14 @@ const EXTRAS: ExtraAction[] = [
     },
   },
   {
+    key: "x.remoteFiles", title: "Browse remote files (the clean branch)…", icon: "remote", group: "File",
+    run: () => {
+      const r = focusedRepo();
+      if (r) void actions.remoteFiles(r.id);
+      else toast({ kind: "info", title: "No repository", body: "Add a project with a repository, then browse the files of its remote." });
+    },
+  },
+  {
     key: "x.ignoreTemplates", title: "Gitignore templates…", icon: "list", group: "File",
     run: () => {
       const r = focusedRepo();

@@ -24,7 +24,7 @@ import { acceptedTextOf, entryOf, genericConflicts, currentOids, hasStage, isTex
 import type {
   CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, CommitRow, ConflictEntry, ConflictLabels, ConflictVersions, ConsoleEntry, DiffSpec,
   FileChange, FileDiff, FileHistory, FileImages, GraphRow, IgnoreBlock, IgnoreFile, IgnoreTarget, LocalBranch, LogQuery, LogSessionInfo, MergeMode, MergeOpts, OpResult, Project, RefLabel, Refs, RepoChanged, RepoInfo,
-  RepoSummary, ResetMode, Workspace, WorkingTree,
+  RepoSummary, ResetMode, Workspace, WorkingTree, RevTree, RevTreeFile, LocalOnlyFile,
 } from "./types";
 import { ERR_BARE_REPOSITORY, ERR_DEEP_REPOSITORY, ERR_INSIDE_GIT_DIR, ERR_NO_REPOSITORY, type InitInfo } from "./types";
 
@@ -562,6 +562,31 @@ function fileDiff(repo: MockRepo, spec: DiffSpec, path: string, oldPath: string 
 }
 
 /** `git log --follow` of one path: the commits of HEAD (newest first) that touch it, the path moving back through renames. */
+/**
+ * What `rev_tree` returns in the mock: the tracked files (the worktree without the untracked, added and ignored
+ * ones, plus the deleted ones), marked with the local changes, and what only the disk has.
+ */
+function revTree(repo: MockRepo, oid: string): RevTree {
+  const changes = [...repo.wt.staged, ...repo.wt.unstaged, ...repo.wt.conflicted];
+  const statusOf = new Map(changes.map((f) => [f.path, f.status] as const));
+  const localOnly: LocalOnlyFile[] = [];
+  const files: RevTreeFile[] = [];
+  const add = (path: string, text: string | undefined, local: RevTreeFile["local"]): void => {
+    files.push({ path, kind: "file", size: text === undefined ? 1024 + (hashStr(path) % 40_000) : new TextEncoder().encode(text).length, local });
+  };
+  for (const [path, text] of repo.worktree) {
+    if (repo.ignored.has(path)) continue;
+    const st = statusOf.get(path);
+    if (st === "untracked") localOnly.push({ path, kind: "untracked" });
+    else if (st === "added") localOnly.push({ path, kind: "added" });
+    else add(path, text, st ? "modified" : "same");
+  }
+  for (const f of changes) if (f.status === "deleted" && !repo.worktree.has(f.path)) add(f.path, undefined, "missing");
+  for (const path of listFiles(repo.worktree, repo.ignored).ignored) localOnly.push({ path, kind: "ignored" });
+  const byBytes = (x: { path: string }, y: { path: string }) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0);
+  return { oid, files: files.sort(byBytes), localOnly: localOnly.sort(byBytes), truncated: false };
+}
+
 function fileHistory(repo: MockRepo, path: string, skip: number, limit: number): FileHistory {
   const page = Math.min(limit > 0 ? limit : 200, 1000);
   const commits = [...ancestors(repo, repo.head.oid)]
@@ -908,6 +933,16 @@ const handlers: Record<string, Handler> = {
     const repo = repoOf(a.repoId);
     c.git(repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
     return listFiles(repo.worktree, repo.ignored);
+  },
+  rev_tree: (a, c) => {
+    const repo = repoOf(a.repoId);
+    const rev = stringArg(a, "rev", "rev_tree").trim();
+    const oid = repo.remotes.get(rev) ?? repo.branches.get(rev) ?? repo.tags.get(rev)?.oid ?? (rev === "HEAD" ? repo.head.oid : repo.byOid.get(rev)?.oid);
+    c.git(repo, ["rev-parse", "-q", "--verify", `${rev}^{commit}`]);
+    if (!oid) fail(`${rev} does not exist in this repository. Fetch, or choose another branch.`);
+    c.git(repo, ["ls-tree", "-r", "-z", "--long", "--full-tree", oid]);
+    c.git(repo, ["diff", "--no-color", "--no-ext-diff", "--no-renames", "--ignore-submodules=dirty", "--name-status", "-z", oid, "--"]);
+    return revTree(repo, oid);
   },
   file_history: (a, c) => {
     const repo = repoOf(a.repoId);

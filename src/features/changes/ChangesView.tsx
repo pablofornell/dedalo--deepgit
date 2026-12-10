@@ -18,7 +18,7 @@ import { ignoreMenuItems, type IgnoreRef } from "../../state/ignoreMenu";
 import { register } from "../../state/keymap";
 import { loadPersisted, savePersisted } from "../../state/persist";
 import { changesRepoId, changesScopeRepos, fileFor, mainTab, selectFile, setChangesRepoId } from "../../state/selection";
-import { isRepoFilterActive, projectRepos, repoById, summary } from "../../state/workspace";
+import { focusedRepo, isRepoFilterActive, projectRepos, repoById, summary } from "../../state/workspace";
 import { CommitBox, DEFAULT_HEIGHT, type CommitTarget } from "./CommitBox";
 import {
   PANES, PANE_TITLE, allDirKeys, allFileKeys, collapsedAncestorKey, allDirsCollapsed, buildRows, collapseDirs, expandDirs, isSelectableKey, nearestSurvivor, paneOfKey, rangeKeys, repoIdOfKey, rowItems, sectionFiles, selectedItems, stashFilesOf,
@@ -56,6 +56,11 @@ export function ChangesView(): JSX.Element {
     const only = scope();
     return id && projectRepos().length > 1 && only.length === 1 && only[0].id === id ? only[0] : undefined;
   });
+  /** The repo "Browse remote files" opens: the repo shown alone, else the only repo in view, else the focused repo. */
+  const remoteFilesRepo = (): string | undefined => {
+    const only = scope();
+    return focusRepo()?.id ?? (only.length === 1 ? only[0].id : focusedRepo()?.id);
+  };
   /** Back to the project level view, which follows the repo filter: say so when the filter hides repos. */
   const backLabel = (): string => (isRepoFilterActive() ? "Show repos of the log" : "Show all repos");
   const scopeIds = createMemo(() => scope().map((r) => r.id), [], { equals: (a, b) => a.length === b.length && a.every((v, i) => v === b[i]) });
@@ -688,6 +693,15 @@ export function ChangesView(): JSX.Element {
     <div class="dg-changes" ref={root}>
       <HeaderSlot name="main">
         <Show when={active()}>
+          <IconButton
+            icon="remote"
+            label="Browse remote files: the clean branch, without the files that are only on this computer"
+            disabled={!remoteFilesRepo()}
+            onClick={() => {
+              const id = remoteFilesRepo();
+              if (id) void actions.remoteFiles(id);
+            }}
+          />
           <IconButton
             icon={foldersCollapsed() ? "expand" : "collapse"}
             label={mode() === "flat" ? "Collapse all folders (tree layout only)" : foldersCollapsed() ? "Expand all folders" : "Collapse all folders"}
