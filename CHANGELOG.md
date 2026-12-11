@@ -4,6 +4,10 @@ One section per version, newest first. The section of a version becomes the chan
 (`scripts/release-notes.sh`, called by `.github/workflows/release.yml`). Heading format: `## X.Y.Z - dd-mm-yyyy`.
 Write short, user-facing lines.
 
+## 1.3.1 - 11-12-2026
+
+- **Open in file manager:** a folder button in the title bar (next to Push, Ctrl+Alt+O) opens the folder of the focused repository in Explorer, Finder or the file manager of your Linux desktop. Right-click a repository, a folder or the project card in the sidebar for the same item.
+
 ## 1.3.0 - 11-12-2026
 
 - **Remote files:** the file tree is on the right by default (Settings → Remote files sets the side).
