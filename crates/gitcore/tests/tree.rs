@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use gitcore::tree::{rev_grep, rev_grep_with_limit, rev_grep_with_limits, rev_tree};
+use gitcore::tree::{rev_grep, rev_grep_with_limit, rev_tree};
 use gitcore::{GitError, GrepQuery, GrepResult, LocalOnlyKind, TreeEntryKind, TreeLocalState};
 
 #[test]
@@ -425,7 +425,7 @@ fn a_search_past_the_time_limit_is_killed_and_reported_as_truncated() {
         r#"case " $* " in *" grep "*) exec sleep 60;; esac"#,
     );
     let started = std::time::Instant::now();
-    let r = rev_grep_with_limits(
+    let r = gitcore::tree::rev_grep_with_limits(
         &g,
         &repo.info,
         "snap",
