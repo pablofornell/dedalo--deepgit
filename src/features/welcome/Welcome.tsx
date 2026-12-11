@@ -5,6 +5,7 @@
  */
 import { For, type JSX, Show, createSignal } from "solid-js";
 import { pickFolder } from "../../api/dialog";
+import { keysFor } from "../../state/keymap";
 import { AppLogo, Button, Icon, type IconName, Kbd, Spinner, WindowControls, dragRegion } from "../../components/ui";
 import { cloneRepository } from "../../state/actions";
 import { projectBusy } from "../../state/busy";
@@ -100,12 +101,21 @@ export function Welcome(): JSX.Element {
           </ul>
 
           <p class="dg-welcome-keys">
-            <span>
-              <Kbd keys="Shift Shift" /> Search everywhere
-            </span>
-            <span>
-              <Kbd keys="Ctrl+K" /> Commands
-            </span>
+            {/* the user's keys of the palette (Settings, Keymap); a hint without a key is left out */}
+            <Show when={keysFor("palette.open")[0]}>
+              {(k) => (
+                <span>
+                  <Kbd keys={k()} /> Search everywhere
+                </span>
+              )}
+            </Show>
+            <Show when={keysFor("palette.open")[1]}>
+              {(k) => (
+                <span>
+                  <Kbd keys={k()} /> Commands
+                </span>
+              )}
+            </Show>
           </p>
         </div>
       </main>

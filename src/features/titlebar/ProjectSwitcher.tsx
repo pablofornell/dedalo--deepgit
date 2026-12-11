@@ -3,7 +3,7 @@ import { type JSX, onCleanup } from "solid-js";
 import { Icon, initials, openMenu, plural, toast, type MenuItem } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { confirmAction } from "../../state/dialogs";
-import { isOverlayOpen, register } from "../../state/keymap";
+import { isOverlayOpen, register, shortcutLabel } from "../../state/keymap";
 import { activeProject, addProject, removeProject, rescanProjectNotify, setActiveProject, sortedProjects } from "../../state/workspace";
 import * as api from "../../api/tauri";
 
@@ -86,7 +86,7 @@ export function ProjectSwitcher(): JSX.Element {
   onCleanup(() => offs.forEach((off) => off()));
 
   return (
-    <button type="button" ref={button} class="dg-titlebar-dd dg-titlebar-project" aria-haspopup="menu" data-tip="Switch project" data-tip-shortcut="Ctrl+P" onClick={open}>
+    <button type="button" ref={button} class="dg-titlebar-dd dg-titlebar-project" aria-haspopup="menu" data-tip="Switch project" data-tip-shortcut={shortcutLabel("project.switch")} onClick={open}>
       <span class="dg-titlebar-badge">{initials(activeProject()?.name ?? "")}</span>
       <span class="dg-titlebar-dd-main">{activeProject()?.name}</span>
       <Icon name="chevronDown" size={14} class="dg-titlebar-chev" />

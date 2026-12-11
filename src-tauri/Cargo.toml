@@ -31,6 +31,8 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
 unicode-normalization = "0.1"
+# Spell check of the text menu (spell.rs): Hunspell dictionaries, pure Rust.
+spellbook = "0.4"
 
 # The system key store for saved credentials (the `askpass` crate only knows a trait).
 [target.'cfg(target_os = "linux")'.dependencies]

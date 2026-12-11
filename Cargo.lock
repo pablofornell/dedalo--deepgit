@@ -782,7 +782,7 @@ dependencies = [
 
 [[package]]
 name = "deepgit"
-version = "1.1.7"
+version = "1.2.0"
 dependencies = [
  "askpass",
  "gitcore",
@@ -793,6 +793,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1_smol",
+ "spellbook",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
@@ -3829,6 +3830,16 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps",
+]
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]

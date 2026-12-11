@@ -6,6 +6,7 @@ import {
 } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { formatDate, fullDate } from "../../state/dates";
+import { shortcutLabel } from "../../state/keymap";
 import { setSidebarVisible } from "../../state/layout";
 import { projectBusy } from "../../state/busy";
 import { loadPersisted, savePersisted } from "../../state/persist";
@@ -369,7 +370,7 @@ export function Sidebar(): JSX.Element {
       { separator: true },
       { label: "Rescan project", icon: "refresh", disabled: !p, onSelect: () => p && void rescanProjectNotify(p.id) },
       { separator: true },
-      { label: "Hide sidebar", shortcut: "Alt+1", onSelect: () => setSidebarVisible(false) },
+      { label: "Hide sidebar", shortcut: shortcutLabel("tool.sidebar"), onSelect: () => setSidebarVisible(false) },
     ];
     openMenu(anchor, items);
   };
@@ -526,7 +527,7 @@ export function Sidebar(): JSX.Element {
       <div class="dg-sidebar-head">
         <span class="dg-sidebar-title">Project</span>
         <span class="dg-grow" />
-        <IconButton icon="fetch" label="Fetch all repositories" shortcut="Ctrl+T" onClick={() => void actions.fetchAll()} />
+        <IconButton icon="fetch" label="Fetch all repositories" shortcut={shortcutLabel("git.fetchAll")} onClick={() => void actions.fetchAll()} />
         <IconButton icon="plus" label="Add project folder" onClick={() => void addProject()} />
         <IconButton icon="more" label="More" onClick={(e) => projectMenu(e.currentTarget)} />
       </div>

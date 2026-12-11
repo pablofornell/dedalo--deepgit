@@ -6,7 +6,7 @@ import {
 } from "../../../state/appearance";
 import { alertExpiryLabel } from "../../../state/alertsCore";
 import { dateExample, formatDate } from "../../../state/dates";
-import { formatKeys } from "../../../state/keymap";
+import { shortcutLabel } from "../../../state/keymap";
 import { ALERT_EXPIRY_CHOICES, type DateFormat, type ThemePref, resetSettings, setSetting, settings } from "../../../state/settings";
 import { detailsWidthsAreDefault, resetDetailsWidths } from "../../shell/detailsWidth";
 import { DEFAULT_DETAILS_RATIO } from "../../shell/widths";
@@ -24,6 +24,13 @@ const DATES: Choice<DateFormat>[] = [
   { value: "absolute", label: "Absolute", example: () => dateExample("absolute") },
 ];
 const ALERT_EXPIRIES = ALERT_EXPIRY_CHOICES.map((h) => ({ value: String(h), label: alertExpiryLabel(h) }));
+/** The zoom keys the user has now ("Ctrl+= in, Ctrl+- out"); a zoom action with no keys is left out. */
+const zoomHint = (): string => {
+  const keys = ([["view.zoomIn", "in"], ["view.zoomOut", "out"], ["view.zoomReset", "back to 100%"]] as const)
+    .filter(([id]) => shortcutLabel(id) !== "")
+    .map(([id, what]) => `${shortcutLabel(id)} ${what}`);
+  return keys.length > 0 ? `Zooms the whole window. ${keys.join(", ")}.` : "Zooms the whole window.";
+};
 /** Times of the two preview commits, before now. */
 const PREVIEW_AGO = [4 * 60, 26 * 3600];
 
@@ -87,7 +94,7 @@ function AppearanceSection(): JSX.Element {
             />
           </div>
         </Row>
-        <Row label="UI scale" hint={`Zooms the whole window. ${formatKeys("Ctrl+=")} in, ${formatKeys("Ctrl+-")} out, ${formatKeys("Ctrl+0")} back to 100%.`}>
+        <Row label="UI scale" hint={zoomHint()}>
           <SizeControl
             label="UI scale"
             pin="zoom"
@@ -122,6 +129,12 @@ function AppearanceSection(): JSX.Element {
         </Row>
       </Section>
 
+      <Section title="Text">
+        <Row label="Spell check" hint="Underlines misspelled words in the commit message and offers corrections in the right-click menu. English and Spanish.">
+          <Checkbox checked={settings.spellCheck} ariaLabel="Spell check" onChange={(v) => setSetting("spellCheck", v)} />
+        </Row>
+      </Section>
+
       <Section title="Notifications">
         <Row label="Remove alerts after" hint="Warnings and errors that wait in the status bar. You can dismiss them at any time.">
           <Select
@@ -141,10 +154,10 @@ registerSettingsSection({
   title: "Appearance",
   order: 10,
   icon: "palette",
-  keywords: ["theme", "dark", "light", "font", "size", "zoom", "scale", "text", "editor", "rows", "density", "date", "eyes", "bigger", "notifications", "alerts", "expire"],
+  keywords: ["theme", "dark", "light", "font", "size", "zoom", "scale", "text", "editor", "rows", "density", "date", "eyes", "bigger", "notifications", "alerts", "expire", "spell", "spelling", "spellcheck", "typo", "correction", "dictionary"],
   component: AppearanceSection,
   reset: () => {
-    resetSettings(["theme", "fontSize", "editorFontSize", "uiScale", "comfortableRows", "dateFormat", "alertExpiryHours"]);
+    resetSettings(["theme", "fontSize", "editorFontSize", "uiScale", "comfortableRows", "dateFormat", "alertExpiryHours", "spellCheck"]);
     resetDetailsWidths();
   },
 });

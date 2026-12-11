@@ -10,6 +10,7 @@ pub mod error;
 pub mod files;
 pub mod graph;
 pub mod history;
+pub mod identity;
 pub mod image;
 pub mod init;
 pub mod log;
@@ -24,5 +25,6 @@ pub mod tree;
 
 pub use auth::{AuthBroker, AuthContext, AuthMode, AuthOp, AuthOutcome, AuthTicket};
 pub use error::GitError;
+pub use identity::{Identity, IdentityScope, IdentityValues};
 pub use model::*;
 pub use runner::{CancelToken, Git, Output, RawOutput, Sink, StderrSink};

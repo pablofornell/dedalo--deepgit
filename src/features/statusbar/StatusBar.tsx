@@ -8,7 +8,7 @@ import { autoFetchLine } from "../../state/autoFetch";
 import { consoleEntries, formatCommand, isBackgroundEntry, lastUserEntry } from "../../state/console";
 import { fetchAge } from "../../state/fetchAge";
 import { openBottomTool, setSidebarVisible } from "../../state/layout";
-import { runBinding } from "../../state/keymap";
+import { runBinding, shortcutLabel } from "../../state/keymap";
 import { resolvedTheme, settings, toggleTheme } from "../../state/settings";
 import { activeProject, focusedRepo, repoById, summary } from "../../state/workspace";
 import { AlertsWidget } from "./AlertsWidget";
@@ -136,7 +136,7 @@ export function StatusBar(): JSX.Element {
               <RepoIcon size={12} />
               <span class="dg-statusbar-name">{r().name}</span>
             </button>
-            <button type="button" class="dg-statusbar-widget dg-statusbar-shrink" data-tip={s()?.branch ? `Branches (on ${s()!.branch})` : "Branches"} data-tip-shortcut="Ctrl+Shift+`" onClick={() => runBinding("branch.popup")}>
+            <button type="button" class="dg-statusbar-widget dg-statusbar-shrink" data-tip={s()?.branch ? `Branches (on ${s()!.branch})` : "Branches"} data-tip-shortcut={shortcutLabel("branch.popup")} onClick={() => runBinding("branch.popup")}>
               <Icon name={s() && !s()!.branch ? "detachedHead" : "branch"} size={14} />
               <span class="dg-statusbar-branch">{branchText()}</span>
               <AheadBehind ahead={s()?.ahead ?? 0} behind={s()?.behind ?? 0} upstream={s()?.upstream} />

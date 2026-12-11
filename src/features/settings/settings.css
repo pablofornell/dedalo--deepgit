@@ -95,3 +95,33 @@
 /* ---- notes and actions inside a page ---- */
 .dg-settings-note { padding: var(--dg-space-4) var(--dg-space-5); border-radius: var(--dg-input-radius); background: var(--dg-banner-info-bg); box-shadow: inset 0 0 0 1px var(--dg-banner-info-border); color: var(--dg-text); }
 .dg-settings-actions { display: flex; justify-content: flex-start; padding-top: var(--dg-space-4); }
+
+/* ---- keymap page ---- */
+.dg-keymap-bar { position: sticky; top: calc(-1 * var(--dg-space-2)); z-index: 2; display: flex; flex-direction: column; gap: var(--dg-space-3); margin-top: calc(-1 * var(--dg-space-2)); padding: var(--dg-space-2) 0 var(--dg-space-3); background: var(--dg-dialog-bg); }
+.dg-keymap-row { grid-template-columns: minmax(0, 1fr) calc(300 * var(--dg-u)); column-gap: var(--dg-space-5); min-height: calc(28 * var(--dg-u)); padding: var(--dg-space-1) var(--dg-space-3); border-radius: var(--dg-input-radius); }
+.dg-keymap-row:hover, .dg-keymap-row:focus-within { background: var(--dg-row-hover-bg); }
+.dg-keymap-name { display: flex; align-items: center; gap: var(--dg-space-3); min-width: 0; color: var(--dg-text); }
+.dg-keymap-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dg-accent); }
+.dg-keymap-keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--dg-space-2) var(--dg-space-4); min-height: calc(22 * var(--dg-u)); }
+.dg-keymap-chip { display: inline-flex; align-items: center; gap: var(--dg-space-1); }
+.dg-keymap-edit { display: inline-flex; align-items: center; padding: var(--dg-space-1) var(--dg-space-2); border-radius: var(--dg-input-radius); cursor: default; }
+.dg-keymap-edit:hover { background: var(--dg-hover-bg); }
+.dg-keymap-edit:focus-visible, .dg-keymap-none:focus-visible { outline: var(--dg-focus-width) solid var(--dg-focus-ring); outline-offset: 1px; }
+.dg-keymap-none { padding: var(--dg-space-1) var(--dg-space-3); border-radius: var(--dg-input-radius); color: var(--dg-text-muted); font-style: italic; cursor: default; }
+.dg-keymap-none:hover { background: var(--dg-hover-bg); color: var(--dg-text); }
+/* the small buttons show on hover and keyboard focus, but always take their room: nothing moves */
+.dg-keymap-hover { opacity: 0; }
+.dg-keymap-row:hover .dg-keymap-hover, .dg-keymap-row:focus-within .dg-keymap-hover { opacity: 1; }
+.dg-keymap-reset.is-hidden { visibility: hidden; }
+.dg-keymap-capture {
+  display: inline-flex; align-items: center; justify-content: center; min-width: calc(96 * var(--dg-u)); height: calc(22 * var(--dg-u)); padding: 0 var(--dg-space-4);
+  border-radius: var(--dg-input-radius); background: var(--dg-input-bg); color: var(--dg-text-secondary);
+  box-shadow: inset 0 0 0 var(--dg-focus-width) var(--dg-input-focus-border); outline: 0;
+}
+.dg-keymap-notice {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--dg-space-5); margin: var(--dg-space-2) 0 var(--dg-space-1);
+  padding: var(--dg-space-3) var(--dg-space-4); border-radius: var(--dg-input-radius); background: var(--dg-banner-warning-bg); box-shadow: inset 0 0 0 1px var(--dg-banner-warning-border);
+}
+.dg-keymap-notice-text { display: flex; align-items: center; flex-wrap: wrap; gap: var(--dg-space-3); min-width: 0; }
+.dg-keymap-notice-actions { flex: none; display: flex; gap: var(--dg-space-3); }
+.dg-keymap-empty { display: flex; align-items: center; justify-content: center; gap: var(--dg-space-4); padding: var(--dg-space-9) 0; color: var(--dg-text-secondary); }

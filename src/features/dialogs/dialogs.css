@@ -110,33 +110,6 @@
 
 .dg-dialogs-links { flex-wrap: wrap; }
 
-/* About dialog: a centred hero (logo, name, version, tagline), the build facts in a 2 x 2 card, the links as one row of equal tiles. */
-.dg-dialogs-about-hero { display: flex; flex-direction: column; align-items: center; gap: var(--dg-space-2); padding: var(--dg-space-4) 0 var(--dg-space-5); text-align: center; }
-.dg-dialogs-about-hero .dg-applogo { margin-bottom: var(--dg-space-4); filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25)); }
-.dg-dialogs-about-title { display: inline-flex; align-items: baseline; gap: var(--dg-space-4); font-size: var(--dg-font-size-h1); font-weight: var(--dg-weight-semibold); color: var(--dg-text); }
-.dg-dialogs-about-version {
-  padding: 1px var(--dg-space-4); border-radius: 999px; font-size: var(--dg-font-size-medium); font-weight: var(--dg-weight-medium); font-variant-numeric: tabular-nums;
-  color: var(--dg-accent-fg); background: var(--dg-accent-wash-soft); box-shadow: inset 0 0 0 1px var(--dg-accent-border); user-select: text;
-}
-.dg-dialogs-about-tagline { color: var(--dg-text-muted); line-height: calc(18 * var(--dg-u)); }
-.dg-dialogs-about-facts {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0; overflow: hidden;
-  border: 1px solid var(--dg-separator); border-radius: var(--dg-banner-radius); background: var(--dg-separator);
-}
-.dg-dialogs-about-fact { display: flex; flex-direction: column; gap: var(--dg-space-1); min-width: 0; padding: var(--dg-space-4) var(--dg-space-5); background: var(--dg-layer-1-bg); }
-.dg-dialogs-about-fact dt { font-size: var(--dg-font-size-small); font-weight: var(--dg-weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dg-text-secondary); }
-.dg-dialogs-about-fact dd { margin: 0; color: var(--dg-text); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
-.dg-dialogs-about-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dg-space-4); }
-.dg-dialogs-about-link {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--dg-space-3); min-width: 0; min-height: var(--dg-control-height); padding: 0 var(--dg-space-4);
-  border-radius: var(--dg-button-radius); box-shadow: inset 0 0 0 1px var(--dg-button-border); color: var(--dg-text-link); font-size: var(--dg-font-size-medium);
-  text-decoration: none; white-space: nowrap; transition: background-color 120ms ease;
-}
-.dg-dialogs-about-link > span { overflow: hidden; text-overflow: ellipsis; }
-.dg-dialogs-about-link .dg-icon { color: currentColor; flex: none; }
-.dg-dialogs-about-link:hover { background: var(--dg-row-hover-bg); }
-.dg-dialogs-about-link:focus-visible { outline: var(--dg-focus-width) solid var(--dg-focus-ring); outline-offset: 1px; }
-
 /* Gitignore templates: the list at the left, the target and the preview at the right. Both columns scroll on their own. */
 .dg-dialogs-tpl { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: var(--dg-space-6); padding: 2px; }
 .dg-dialogs-tpl-col { display: flex; flex-direction: column; gap: var(--dg-space-4); min-width: 0; min-height: 0; }

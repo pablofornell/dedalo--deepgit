@@ -15,8 +15,10 @@
  *  - refreshes the summaries of the repos it touched,
  *  - resolves to a `BatchResult`; it never rejects.
  */
+import { createSignal } from "solid-js";
 import { ApiError, toApiError } from "../api/tauri";
 import * as api from "../api/tauri";
+import { isMissingIdentityError } from "../api/identityRules";
 import type { CloneOpts, CloneProgress, CloneResult, ConflictSide, ExpectedOids, HunkOpts, IgnoreTarget, OpResult } from "../api/types";
 import { joinNames, plural, toast, type ToastAction } from "../components/ui";
 import { beginActivity } from "./activity";
@@ -58,6 +60,9 @@ const nameOf = (id: string): string => repoById(id)?.name ?? id;
 const emptyResult = (cancelled = false): BatchResult => ({ ok: [], skipped: [], failed: [], conflicts: [], cancelled, results: {} });
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const showConsole: ToastAction = { label: "Show in console", onClick: () => openBottomTool("console") };
+const setIdentity: ToastAction = { label: "Set name and email", onClick: () => void showDialog("settings", { section: "git" }) };
+/** Actions of an error toast: git did not know who you are -> open Settings, Git; always the console. */
+const failureActions = (errors: readonly ApiError[]): ToastAction[] => (errors.some(isMissingIdentityError) ? [setIdentity, showConsole] : [showConsole]);
 
 async function pool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
@@ -100,7 +105,23 @@ interface RunSpec {
   silent?: boolean;
 }
 
+/** How many visible batches of each verb run now ("pull": 1). The title bar shows a spinner on Pull and Push with it. */
+const [runningVerbs, setRunningVerbs] = createSignal<Record<string, number>>({});
+const countVerb = (verb: string, d: 1 | -1) => setRunningVerbs((m) => ({ ...m, [verb]: Math.max(0, (m[verb] ?? 0) + d) }));
+/** True while a pull, push... started by the user runs (reactive). Background work (`silent`) does not count. */
+export const isRunning = (verb: string): boolean => (runningVerbs()[verb] ?? 0) > 0;
+
 async function runBatch(spec: RunSpec): Promise<BatchResult> {
+  if (spec.silent) return runBatchInner(spec);
+  countVerb(spec.verb, 1);
+  try {
+    return await runBatchInner(spec);
+  } finally {
+    countVerb(spec.verb, -1);
+  }
+}
+
+async function runBatchInner(spec: RunSpec): Promise<BatchResult> {
   const res = emptyResult();
   const todo: string[] = [];
   for (const id of spec.repoIds) {
@@ -166,14 +187,14 @@ function report(spec: RunSpec, res: BatchResult): void {
         kind: "error",
         title: f.error.message || `Could not ${spec.verb}${what}`,
         body: [multi ? nameOf(f.repoId) : "", f.error.detail ? firstLine(f.error.detail, 300) : ""].filter(Boolean).join(": ") || undefined,
-        actions: [showConsole],
+        actions: failureActions([f.error]),
       });
     } else {
       toast({
         kind: "error",
         title: `Could not ${spec.verb}${what} in ${res.failed.length} repos`,
         body: res.failed.slice(0, 3).map((f) => `${nameOf(f.repoId)}: ${f.error.message}`).join("\n"),
-        actions: [showConsole],
+        actions: failureActions(res.failed.map((f) => f.error)),
       });
     }
   }

@@ -15,7 +15,7 @@ import { formatDate, fullDate } from "../../state/dates";
 import { confirmAction } from "../../state/dialogs";
 import { repoVersion, workingTreeVersion } from "../../state/events";
 import { ignoreMenuItems, type IgnoreRef } from "../../state/ignoreMenu";
-import { register } from "../../state/keymap";
+import { register, shortcutLabel } from "../../state/keymap";
 import { loadPersisted, savePersisted } from "../../state/persist";
 import { changesRepoId, changesScopeRepos, fileFor, mainTab, selectFile, setChangesRepoId } from "../../state/selection";
 import { focusedRepo, isRepoFilterActive, projectRepos, repoById, summary } from "../../state/workspace";
@@ -376,8 +376,8 @@ export function ChangesView(): JSX.Element {
         menu.push({ label: `Accept Theirs${n(conflicts)}`, icon: "conflict", onSelect: () => void acceptConflicts(row, "theirs") });
         menu.push({ label: `Mark${n(conflicts)} resolved`, icon: "check", onSelect: () => void stageItems(conflicts) });
       }
-      if (plain.length) menu.push({ label: `Stage${n(plain)}`, icon: "plus", shortcut: "Space", onSelect: () => void stageItems(plain) });
-      if (staged.length) menu.push({ label: `Unstage${n(staged)}`, icon: "minus", shortcut: staged.length === list.length ? "Space" : undefined, onSelect: () => void unstageItems(staged) });
+      if (plain.length) menu.push({ label: `Stage${n(plain)}`, icon: "plus", shortcut: shortcutLabel("changes.toggleStage"), onSelect: () => void stageItems(plain) });
+      if (staged.length) menu.push({ label: `Unstage${n(staged)}`, icon: "minus", shortcut: staged.length === list.length ? shortcutLabel("changes.toggleStage") : undefined, onSelect: () => void unstageItems(staged) });
       if (row.kind === "file" && list.length === 1 && row.section !== "conflicts") {
         const gone = row.file.status === "deleted";
         menu.push({ label: "Edit file", icon: "edit", disabled: gone, tooltip: gone ? "The file is deleted from the working tree." : undefined, onSelect: () => void actions.editFile(row.repoId, row.file.path) });
@@ -392,7 +392,7 @@ export function ChangesView(): JSX.Element {
         label: `Discard changes${dis.length > 1 ? ` in ${dis.length} files` : ""}…`,
         icon: "undo",
         danger: true,
-        shortcut: "Delete",
+        shortcut: shortcutLabel("changes.discard"),
         disabled: dis.length === 0,
         tooltip: dis.length === 0 ? "Only unstaged and untracked files can be discarded. Unstage staged files first." : undefined,
         onSelect: () => void discardItems(dis),

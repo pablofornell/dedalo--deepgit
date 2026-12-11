@@ -8,7 +8,7 @@ import * as api from "../../api/tauri";
 import type { RepoInfo } from "../../api/types";
 import { Button, Checkbox, Icon, RepoIcon, Splitter, plural, toast } from "../../components/ui";
 import * as actions from "../../state/actions";
-import { register } from "../../state/keymap";
+import { register, shortcutLabel } from "../../state/keymap";
 import { mainTab } from "../../state/selection";
 import { setSetting, settings } from "../../state/settings";
 import { activeProject, summary } from "../../state/workspace";
@@ -197,7 +197,7 @@ export function CommitBox(props: CommitBoxProps): JSX.Element {
           class="dg-changes-message"
           placeholder={props.compact() ? "Commit message (subject)" : "Commit message"}
           aria-label="Commit message"
-          spellcheck={true}
+          spellcheck={settings.spellCheck}
           value={message()}
           onInput={(e) => edit(e.currentTarget.value)}
         />
@@ -224,7 +224,7 @@ export function CommitBox(props: CommitBoxProps): JSX.Element {
           variant="primary"
           disabled={!canCommit()}
           title={`${blocker() ?? (amend() ? "Amend the last commit" : "Commit the staged changes")}\n${commandText()}`}
-          shortcut="Ctrl+Enter"
+          shortcut={shortcutLabel("changes.commit")}
           onClick={() => void run(false)}
         >
           {commitLabel(commitRepos().length, amend())}
@@ -232,7 +232,7 @@ export function CommitBox(props: CommitBoxProps): JSX.Element {
         <Button
           disabled={!canCommit()}
           title={`${blocker() ?? "Commit, then push"}\n${commandText()}`}
-          shortcut="Ctrl+Alt+K"
+          shortcut={shortcutLabel("changes.commitPush")}
           onClick={() => void run(true)}
         >
           {amend() ? "Amend and Push" : "Commit and Push"}

@@ -14,6 +14,7 @@ import {
 import * as actions from "../../state/actions";
 import { formatDate, fullDate, otherDate } from "../../state/dates";
 import { repoVersion } from "../../state/events";
+import { shortcutLabel } from "../../state/keymap";
 import { loadPersisted, savePersisted } from "../../state/persist";
 import { refsVersion, repoRefs } from "../../state/refs";
 import { followFile } from "../../state/fileFollow";
@@ -545,7 +546,7 @@ export function CommitDetails(props: { tab: MainTab }): JSX.Element {
         <Show when={isActive() && details()}>
           {(d) => (
             <>
-              <IconButton icon="copy" label="Copy hash" shortcut="Ctrl+Shift+C" onClick={() => void copy(shortOid(d().oid), shortOid(d().oid))} />
+              <IconButton icon="copy" label="Copy hash" shortcut={shortcutLabel("log.copyHash")} onClick={() => void copy(shortOid(d().oid), shortOid(d().oid))} />
               <Show
                 when={shownCommit()?.stash}
                 fallback={

@@ -1,10 +1,11 @@
-/** Git: auto-fetch, commit sign-off and the saved logins of fetch, pull, push and clone. */
+/** Git: your name and email, auto-fetch, commit sign-off and the saved logins of fetch, pull, push and clone. */
 import { type JSX, Show, createSignal } from "solid-js";
 import { Button, Checkbox, Select, plural, toast } from "../../../components/ui";
 import { toApiError } from "../../../api/tauri";
 import { clearSavedCredentials, credentialStoreUnavailable } from "../../../state/auth";
 import { confirmAction } from "../../../state/dialogs";
 import { AUTO_FETCH_CHOICES, resetSettings, setSetting, settings } from "../../../state/settings";
+import { IdentityGroups } from "../IdentitySettings";
 import { registerSettingsSection } from "../registry";
 import { Row, Section } from "../widgets";
 
@@ -38,6 +39,8 @@ function GitSection(): JSX.Element {
 
   return (
     <>
+      <IdentityGroups />
+
       <Section title="Fetch">
         <Row label="Auto-fetch" hint="Fetches every repository of the project in the background. It never asks for a login: it uses saved logins and SSH agent keys only.">
           <Select
@@ -87,7 +90,7 @@ registerSettingsSection({
   title: "Git",
   order: 40,
   icon: "fetch",
-  keywords: ["fetch", "auto-fetch", "automatic", "prune", "sign-off", "signoff", "signed-off", "commit", "credentials", "password", "token", "login", "keyring", "key store", "passphrase", "ssh", "https", "forget"],
+  keywords: ["name", "email", "user", "identity", "author", "committer", "user.name", "user.email", "who you are", "fetch", "auto-fetch", "automatic", "prune", "sign-off", "signoff", "signed-off", "commit", "credentials", "password", "token", "login", "keyring", "key store", "passphrase", "ssh", "https", "forget"],
   component: GitSection,
   reset: () => resetSettings(["autoFetchMinutes", "autoFetchPrune", "commitSignOff", "useCredentialStore"]),
 });

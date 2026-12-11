@@ -103,7 +103,7 @@ Where DeepGit spends its boldness: the **branch matrix**. The rest of the UI sta
 ### 2.4 Window shell (Tauri)
 
 1. Use `decorations: false` in Tauri. Draw the title bar in the web view.
-2. Mark the empty title bar area with `data-tauri-drag-region`.
+2. Mark the empty title bar area with `dragRegion` (`components/ui/WindowControls.tsx`). It starts the window drag when the pointer moves with the button held, not on the press; `data-tauri-drag-region` starts it on the press and a plain click then loses the next click.
 3. Double-click the empty title bar to maximize or restore.
 4. Draw window controls (minimize, maximize, close) at the right: 46 × 40 px each. Close hover background is `#C42B1C` in both themes.
 5. Round window corners are the job of the window manager. Do not draw them.

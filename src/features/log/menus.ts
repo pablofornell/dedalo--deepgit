@@ -5,6 +5,7 @@
 import type { CommitRow, RefLabel } from "../../api/types";
 import { copyText, plural, shortOid, toast, type MenuItem } from "../../components/ui";
 import * as actions from "../../state/actions";
+import { shortcutLabel } from "../../state/keymap";
 import { cachedRefs } from "../../state/refs";
 import { splitRemoteRefLoose } from "../../state/remoteRefs";
 import { repoById, summary } from "../../state/workspace";
@@ -59,11 +60,11 @@ export function commitMenu(row: CommitRow, picked: PickedCommit[], opts: CommitM
   const atHead = !!s?.headOid && s.headOid === row.oid;
   const current = s?.branch ?? "HEAD";
   const items: MenuItem[] = [
-    { label: "Copy hash", icon: "copy", shortcut: "Ctrl+Shift+C", onSelect: () => void copy(row.oid, "Hash") },
+    { label: "Copy hash", icon: "copy", shortcut: shortcutLabel("log.copyHash"), onSelect: () => void copy(row.oid, "Hash") },
     { label: "Copy subject", onSelect: () => void copy(row.subject, "Subject") },
     { separator: true },
     { label: "Checkout revision", icon: "checkout", disabled: atHead, tooltip: atHead ? "HEAD is already here" : "Detached HEAD at this commit", onSelect: () => void actions.checkout(row.repoId, row.oid) },
-    { label: "New branch here…", icon: "newBranch", shortcut: "Ctrl+Alt+N", onSelect: () => void actions.createBranch([row.repoId], row.oid, { startLabel: label }) },
+    { label: "New branch here…", icon: "newBranch", shortcut: shortcutLabel("git.newBranch"), onSelect: () => void actions.createBranch([row.repoId], row.oid, { startLabel: label }) },
     { label: "New tag here…", icon: "tag", onSelect: () => void actions.tagCreate([row.repoId], row.oid, label) },
   ];
   const branches = branchRefs(row);

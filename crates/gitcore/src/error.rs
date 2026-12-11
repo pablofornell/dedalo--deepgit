@@ -90,6 +90,13 @@ fn friendly_message(sub: &str, text: &str) -> Option<&'static str> {
         Some("Cannot fast-forward: the branches have diverged. Choose another merge mode.")
     } else if has("refusing to merge unrelated histories") {
         Some("The branches have no common history. Tick \"Allow unrelated histories\" to merge them anyway.")
+    } else if has("please tell me who you are")
+        || has("author identity unknown")
+        || has("committer identity unknown")
+        || has("unable to auto-detect email address")
+        || has("empty ident name")
+    {
+        Some("Git does not know your name and email. Set them in Settings, Git, then try again.")
     } else if has("could not resolve host") {
         Some("Could not resolve the host. Check your network connection and the remote URL.")
     } else {

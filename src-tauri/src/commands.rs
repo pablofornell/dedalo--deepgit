@@ -956,6 +956,61 @@ pub async fn project_rename(state: St<'_>, project_id: String, name: String) -> 
     blocking(move || st.rename_project(&project_id, &name)).await
 }
 
+// ------------------------------------------------------------------ git identity
+
+/// The user name and email: global, those of the repository (`repo_id`, when given) and the ones git
+/// uses for a commit there. Nothing is written.
+#[tauri::command]
+pub async fn identity_get(
+    state: St<'_>,
+    repo_id: Option<String>,
+) -> Res<gitcore::identity::Identity> {
+    match repo_id {
+        Some(id) => read(&state, &id, |g, r| gitcore::identity::read(g, Some(r))).await,
+        None => {
+            let git = state.git.clone();
+            blocking(move || gitcore::identity::read(&git, None).map_err(ApiError::from)).await
+        }
+    }
+}
+
+/// Sets `user.name` and/or `user.email` in the global config or in the config of the repository
+/// (`scope` local needs `repo_id`). A field that is missing is left alone; a blank one removes the key.
+/// Returns what `identity_get` would.
+#[tauri::command]
+pub async fn identity_set(
+    app: AppHandle,
+    state: St<'_>,
+    scope: gitcore::IdentityScope,
+    repo_id: Option<String>,
+    name: Option<String>,
+    email: Option<String>,
+) -> Res<gitcore::identity::Identity> {
+    let set = move |g: &Git, r: Option<&RepoInfo>| {
+        gitcore::identity::set(g, scope, r, name.as_deref(), email.as_deref())
+    };
+    match (scope, repo_id) {
+        // the config of the repository changes: serialized with its other writes
+        (gitcore::IdentityScope::Local, Some(id)) => {
+            write(&app, &state, &id, move |g, r| set(g, Some(r))).await
+        }
+        (_, Some(id)) => read(&state, &id, move |g, r| set(g, Some(r))).await,
+        (_, None) => {
+            let git = state.git.clone();
+            blocking(move || set(&git, None).map_err(ApiError::from)).await
+        }
+    }
+}
+
+// ------------------------------------------------------------------ spell check
+
+/// Is `word` spelled right in English or Spanish? If not, up to six suggestions (the text menu shows them).
+/// The first call parses the bundled dictionaries (`spell.rs`), so it runs off the main thread like the rest.
+#[tauri::command]
+pub async fn spell_suggest(word: String) -> Res<crate::spell::SpellResult> {
+    blocking(move || Ok(crate::spell::check(&word))).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

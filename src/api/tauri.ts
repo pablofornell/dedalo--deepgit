@@ -15,7 +15,7 @@
 import type {
   ApiErrorShape, AuthNotice, AuthPrompt, CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, ConflictEntry, ConflictSide, ConflictVersions,
   ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileHistory, FileImages, FileList, RevTree, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
-  ResetMode, StashUntracked, TextFile, Workspace, WorkingTree,
+  Identity, IdentityScope, ResetMode, StashUntracked, TextFile, Workspace, WorkingTree,
 } from "./types";
 
 /** True when running inside the Tauri webview (false in a plain browser). */
@@ -245,6 +245,9 @@ export const setAuthPrefs = (useCredentialStore: boolean) => invoke<void>("set_a
 /** Forgets every credential DeepGit saved in the system key store. Resolves to how many entries were removed. */
 export const credentialsClear = () => invoke<number>("credentials_clear");
 
+/** Is `word` right in English or Spanish? If not, up to six suggestions (English first). Parses the dictionaries on the first call. */
+export const spellSuggest = (word: string) => invoke<{ correct: boolean; suggestions: string[] }>("spell_suggest", { word });
+
 // ---------------------------------------------------------------- 5.5 events
 
 async function listen<T>(event: string, cb: (payload: T) => void): Promise<() => void> {
@@ -294,3 +297,15 @@ export const saveResolution = (repoId: string, path: string, content: string, ex
     expectedBaseOid: expected.base,
     resolved,
   });
+
+// ---------------------------------------------------------------- 5.9 git identity
+
+/** The git user name and email: global, those of the repository `repoId` (null: none asked for), and the ones git uses there. */
+export const identityGet = (repoId: string | null = null) => invoke<Identity>("identity_get", { repoId });
+/**
+ * Sets the user name and/or email in the global config or, with `scope` "local" and a `repoId`, in the config of that
+ * repository. A field that is null is left alone; an empty one removes the key (a local one goes back to the global value).
+ * Resolves to what `identityGet(repoId)` returns now.
+ */
+export const identitySet = (scope: IdentityScope, repoId: string | null, values: { name?: string | null; email?: string | null }) =>
+  invoke<Identity>("identity_set", { scope, repoId, name: values.name ?? null, email: values.email ?? null });

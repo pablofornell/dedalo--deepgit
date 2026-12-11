@@ -1,7 +1,7 @@
 /**
  * The items of the text menu (ITERATION-3.md 12.2) that `contextGuard.ts` opens on a right click. Pure, so it is tested.
  *
- *   field:     Undo, Redo | Cut, Copy, Paste | Select all
+ *   field:     [spelling suggestions |] Undo, Redo | Cut, Copy, Paste | Select all
  *   read-only: Copy | Select all
  */
 import type { MenuItem } from "./Menu";
@@ -27,10 +27,28 @@ export interface EditActions {
   selectAll(): void;
 }
 
-/** The text menu of an editable field. */
-export function editMenuItems(state: EditState, run: EditActions): MenuItem[] {
+/** A misspelled word under the pointer: what to offer in its place. */
+export interface SpellMenu {
+  /** The corrections, best first. May be empty. */
+  suggestions: string[];
+  /** Puts the chosen correction where the word was. */
+  replace(suggestion: string): void;
+}
+
+/** The text menu of an editable field. `spell` adds the corrections of a misspelled word at the top. */
+export function editMenuItems(state: EditState, run: EditActions, spell?: SpellMenu | null): MenuItem[] {
   const canTake = state.hasSelection && !state.noCopy;
+  const spelling: MenuItem[] =
+    spell && state.writable
+      ? [
+          ...(spell.suggestions.length > 0
+            ? spell.suggestions.map((s): MenuItem => ({ label: s, onSelect: () => spell.replace(s) }))
+            : [{ label: "No spelling suggestions", disabled: true } satisfies MenuItem]),
+          { separator: true },
+        ]
+      : [];
   return [
+    ...spelling,
     { label: "Undo", shortcut: "Ctrl+Z", disabled: !state.writable, onSelect: run.undo },
     { label: "Redo", shortcut: "Ctrl+Shift+Z", disabled: !state.writable, onSelect: run.redo },
     { separator: true },

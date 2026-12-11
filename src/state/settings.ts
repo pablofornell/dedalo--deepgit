@@ -60,6 +60,8 @@ export interface Settings {
   showBackgroundCommands: boolean;
   /** Status bar alerts are removed after this many hours; 0 = never (`state/alerts.ts`). */
   alertExpiryHours: number;
+  /** Text fields that take prose (commit messages) underline misspelled words, and the text menu suggests corrections (`state/spell.ts`). */
+  spellCheck: boolean;
   /** UI font size in px, 10..20. All text sizes and the heights that depend on text derive from it. */
   fontSize: number;
   /** Mono font size (diff, console, hashes) in px, 10..20; `null` follows `fontSize`. */
@@ -90,6 +92,7 @@ export const SETTING_DEFAULTS: Readonly<Settings> = {
   comfortableRows: false,
   showBackgroundCommands: false,
   alertExpiryHours: ALERT_EXPIRY_DEFAULT,
+  spellCheck: true,
   fontSize: FONT_SIZE_DEFAULT,
   editorFontSize: null,
   uiScale: UI_SCALE_DEFAULT,
@@ -117,6 +120,7 @@ export const SANITIZERS: { [K in keyof Settings]: (v: unknown) => Settings[K] } 
   comfortableRows: (v) => (typeof v === "boolean" ? v : SETTING_DEFAULTS.comfortableRows),
   showBackgroundCommands: (v) => (typeof v === "boolean" ? v : SETTING_DEFAULTS.showBackgroundCommands),
   alertExpiryHours: (v) => ((ALERT_EXPIRY_CHOICES as readonly number[]).includes(v as number) ? (v as number) : SETTING_DEFAULTS.alertExpiryHours),
+  spellCheck: (v) => (typeof v === "boolean" ? v : SETTING_DEFAULTS.spellCheck),
   fontSize: sanitizeFontSize,
   editorFontSize: sanitizeEditorFontSize,
   uiScale: sanitizeUiScale,

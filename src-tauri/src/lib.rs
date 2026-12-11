@@ -3,6 +3,7 @@ mod commands;
 mod logsession;
 pub mod memory;
 mod sidebuttons;
+mod spell;
 mod state;
 mod watcher;
 mod workspace;
@@ -157,6 +158,9 @@ pub fn run() {
             commands::accept_side,
             commands::save_resolution,
             commands::project_rename,
+            commands::identity_get,
+            commands::identity_set,
+            commands::spell_suggest,
         ])
         .build(tauri::generate_context!())
         .expect("error while building DeepGit")

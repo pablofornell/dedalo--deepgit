@@ -9,6 +9,7 @@ import { checkCloneInput, joinPath, notFoundReason } from "./cloneRules";
 import { layoutGraph } from "./graphLayout";
 import { checkMergeOpts, defaultMergeMessage, effectiveMessage, mergeArgs } from "./mergeRules";
 import { authReply, beginAuth, credentialsClear, setAuthPrefs, type AuthSession } from "./mockAuth";
+import { identityGet, identitySet, requireIdentity } from "./mockIdentity";
 import {
   DEEPGIT_ROOT, PAYMENTS_ROOT, PEOPLE, SCENARIOS, genericScenario, generateRepo, hashStr, hex40, repoId,
   type MockCommit, type MockRepo, type MockStash, type Scenario,
@@ -16,6 +17,7 @@ import {
 import { buildFileDiff, fileText, toFileChange } from "./mockDiff";
 import { isImagePath } from "./imageFiles";
 import { mockFileImages } from "./mockImages";
+import { mockSpell } from "./mockSpell";
 import { appendIgnoreBlocks, blockError } from "./ignoreBlocks";
 import { CHANGED_ON_DISK, appendIgnoreLines, fileKey, filePathError, ignorePatternError, isFolder, listFiles, readText, versionOf } from "./mockFiles";
 import { uniqueProjectName, validateProjectName } from "./projectName";
@@ -733,7 +735,7 @@ interface Ctx {
 
 type Handler = (a: Args, c: Ctx) => unknown;
 
-const READ_FAST = new Set(["log_rows", "log_find", "log_close", "workspace_load", "workspace_save_ui", "project_set_active", "project_remove", "auth_reply", "set_auth_prefs", "credentials_clear"]);
+const READ_FAST = new Set(["log_rows", "log_find", "log_close", "workspace_load", "workspace_save_ui", "project_set_active", "project_remove", "auth_reply", "set_auth_prefs", "credentials_clear", "spell_suggest"]);
 
 const handlers: Record<string, Handler> = {
   // ---- workspace
@@ -1105,6 +1107,7 @@ const handlers: Record<string, Handler> = {
     if (!message && amend && head) message = head.body ? `${head.subject}\n\n${head.body}` : head.subject;
     if (!message) fail("Aborting commit due to empty commit message.", "Aborting commit due to empty commit message.");
     if (repo.wt.staged.length === 0 && !amend && !pendingMerges.has(repo)) return notOk("nothing to commit");
+    requireIdentity(repo.info.id);
     const signOff = bool(a.signOff) && !hasLine(message, SIGNOFF);
     if (signOff) message = withTrailer(message, SIGNOFF);
     const [subject, ...rest] = message.split("\n");
@@ -1132,6 +1135,7 @@ const handlers: Record<string, Handler> = {
     const inPaths = (f: FileChange) => paths.includes(f.path);
     // like the backend: the worktree content of tracked paths, and untracked files are added first
     if (!repo.wt.staged.some(inPaths) && !repo.wt.unstaged.some(inPaths)) fail("nothing to commit", "error: pathspec did not match any file(s) known to git");
+    requireIdentity(repo.info.id);
     const signOff = bool(a.signOff) && !hasLine(message, SIGNOFF);
     if (signOff) message = withTrailer(message, SIGNOFF);
     const [subject, ...rest] = message.split("\n");
@@ -1489,6 +1493,17 @@ const handlers: Record<string, Handler> = {
   auth_reply: (a) => authReply(a),
   set_auth_prefs: (a) => setAuthPrefs(a),
   credentials_clear: () => credentialsClear(),
+
+  // ---- git user name and email (mockIdentity.ts)
+  identity_get: (a) => identityGet(typeof a.repoId === "string" ? repoOf(a.repoId).info.id : null),
+  identity_set: (a, c) => {
+    const scope = a.scope === "local" ? "local" : "global";
+    const repo = typeof a.repoId === "string" ? repoOf(a.repoId) : null;
+    return identitySet(scope, repo?.info.id ?? null, optStr(a.name), optStr(a.email), (args) => c.git(scope === "local" ? repo : null, args));
+  },
+
+  // ---- spell check (the real one is in the backend, `spell.rs`)
+  spell_suggest: (a) => mockSpell(str(a.word)),
 
   // ---- stash and tags
   stash_save: (a, c) => {

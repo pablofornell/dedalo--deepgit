@@ -5,6 +5,7 @@
 import { For, type JSX, Show, createMemo, createSignal, onMount } from "solid-js";
 import { Avatar, Checkbox, Icon, Popup, RepoIcon, SearchField, plural } from "../../components/ui";
 import type { IconName } from "../../components/ui";
+import { shortcutLabel } from "../../state/keymap";
 import { repoRefs } from "../../state/refs";
 import { isRepoFilterActive, projectRepos, selectAllRepos, selectOnlyRepo, selectedRepoIds, summary, toggleRepo } from "../../state/workspace";
 import { knownAuthors } from "./authors";
@@ -407,7 +408,7 @@ export function FilterBar(props: { inputRef: (el: HTMLInputElement) => void }): 
         class="dg-log-search"
         value={textInput()}
         placeholder="Filter by text or hash"
-        shortcut="Ctrl+F"
+        shortcut={shortcutLabel("log.focusFilter")}
         aria-label="Filter by text or hash"
         inputRef={props.inputRef}
         onInput={typeText}

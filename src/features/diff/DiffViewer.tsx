@@ -13,6 +13,7 @@ import { Button, EmptyState, Icon, IconButton, SegmentedControl, Spinner, Status
 import { editFile } from "../../state/actions";
 import { confirmAction } from "../../state/dialogs";
 import { repoVersion, workingTreeVersion } from "../../state/events";
+import { shortcutLabel } from "../../state/keymap";
 import { cssPx } from "../../state/metrics";
 import { scaledHorizontalWheel } from "../../state/horizontalScroll";
 import { settings, type DiffMode } from "../../state/settings";
@@ -494,7 +495,7 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
       { label: "Ignore whitespace", heading: true },
       { label: "Off", checked: ws === "off", onSelect: () => setIgnoreWs("off") },
       { label: "Trailing", checked: ws === "trailing", onSelect: () => setIgnoreWs("trailing") },
-      { label: "All", checked: ws === "all", shortcut: "Ctrl+Alt+W", onSelect: () => setIgnoreWs("all") },
+      { label: "All", checked: ws === "all", shortcut: shortcutLabel("diff.toggleWhitespace"), onSelect: () => setIgnoreWs("all") },
       { separator: true },
       { label: "Word diff", checked: wordDiffOn(), onSelect: () => setWordDiffOn(!wordDiffOn()) },
       { label: "Syntax colours", checked: syntaxOn(), onSelect: () => setSyntaxOn(!syntaxOn()) },
@@ -622,7 +623,7 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
         {props.toolbarExtra}
         <Show when={!showImage() && changes().length > 0}>
           <span class="dg-diff-nav">
-            <IconButton icon="arrowUp" label="Previous change" shortcut="Shift+F7" iconSize={14} disabled={active() <= 0} onClick={() => goTo(active() - 1)} />
+            <IconButton icon="arrowUp" label="Previous change" shortcut={shortcutLabel("diff.prevChange")} iconSize={14} disabled={active() <= 0} onClick={() => goTo(active() - 1)} />
             <span class="dg-diff-nav-text">
               {narrow() ? `${active() + 1}/${changes().length}` : `Change ${active() + 1} of ${changes().length}`}
             </span>
@@ -647,8 +648,8 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
             value={mode()}
             onChange={chooseDiffMode}
             options={[
-              { value: "sideBySide", label: narrow() ? undefined : "Side by side", icon: "sideBySide", title: "Side by side  Ctrl+Alt+D" },
-              { value: "unified", label: narrow() ? undefined : "Unified", icon: "unified", title: "Unified  Ctrl+Alt+D" },
+              { value: "sideBySide", label: narrow() ? undefined : "Side by side", icon: "sideBySide", title: `Side by side  ${shortcutLabel("diff.toggleMode")}`.trimEnd() },
+              { value: "unified", label: narrow() ? undefined : "Unified", icon: "unified", title: `Unified  ${shortcutLabel("diff.toggleMode")}`.trimEnd() },
             ]}
           />
         </Show>

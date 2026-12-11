@@ -447,7 +447,7 @@ export function QuickEditDialog(props: QuickEditProps & DialogComponentProps<voi
               inputRef={(el) => (messageInput = el)}
               placeholder="Commit message for this file"
               aria-label="Commit message"
-              spellcheck={true}
+              spellcheck={settings.spellCheck}
               disabled={busy()}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey) return;

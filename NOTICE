@@ -24,3 +24,27 @@ Icons
 -------------------------------------------------------------------------------
 The UI icons (src/components/ui/icons.ts) are original 16x16 line drawings in the style of the
 design mockup (docs/design/mockup.html). No third-party icon artwork is bundled.
+
+-------------------------------------------------------------------------------
+Spell check dictionaries (src-tauri/dictionaries/) and spellbook
+-------------------------------------------------------------------------------
+The spelling suggestions of the text menu use two Hunspell dictionaries that are compiled into the app
+(unmodified, as packaged by https://github.com/wooorm/dictionaries, MIT). The full licence texts are in
+src-tauri/dictionaries/en_US/LICENSE and src-tauri/dictionaries/es_ES/LICENSE.
+
+English (en_US, SCOWL version 2020.12.07)
+Files:     src-tauri/dictionaries/en_US/index.aff, index.dic
+Copyright: Copyright 2000-2018 by Kevin Atkinson, and the copyrights named in that licence file
+           (Ispell, Geoff Kuenning; VarCon; Princeton WordNet; UKACD, J Ross Beresford; public domain lists)
+License:   permissive, MIT-like word list licence, see the licence file - http://wordlist.sourceforge.net
+
+Spanish (es_ES, version 2.8, from https://github.com/sbosio/rla-es)
+Files:     src-tauri/dictionaries/es_ES/index.aff, index.dic
+Copyright: Santiago Bosio and the contributors of the Spanish dictionary project for LibreOffice
+License:   triple licence, GNU GPL 3 or later, GNU LGPL 3 or later, or MPL 1.1 or later, at the choice of the
+           user. DeepGit uses it under the Mozilla Public License 1.1 or later (https://www.mozilla.org/MPL/).
+           The data files are kept as separate files, unmodified.
+
+spellbook 0.4 (Rust crate, https://github.com/helix-editor/spellbook)
+Copyright: Michael Davis and the Helix contributors
+License:   Mozilla Public License 2.0 - https://www.mozilla.org/MPL/2.0/

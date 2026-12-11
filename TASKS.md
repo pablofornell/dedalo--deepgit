@@ -55,3 +55,12 @@
 
 ## 11. Memory
 - [ ] **TODO — Automatic memory test (Windows and Linux):** Measure the RAM of the app and its web processes with repos of different sizes on `windows-latest` and `ubuntu-24.04` in CI, and fail above a limit. Plan and reference numbers: `scripts/memory-test/README.md`.
+
+## 12. Iteration 5
+- [x] **Context menu gap:** The tick and icon columns of a menu take space only when an item of that menu uses them (the text menu of a field has neither).
+- [x] **Spelling corrections:** A right click on a misspelled word (commit message, quick-edit commit bar) shows corrections at the top of the text menu (bundled en_US and es_ES Hunspell dictionaries, Settings → Appearance → Spell check).
+- [x] **Local changes: no empty "Changed files" tab:** The tab shows on Local changes only while a stash is open there.
+- [x] **Lost first click in the title bar:** Root cause: the native window drag started on the mouse press and the window manager took the next click. The drag now starts after the pointer moves. A second click on a dropdown's own button closes it. Pull and Push show a spinner while they run.
+- [x] **About dialog:** Same layout as Datum's About dialog.
+- [x] **Configurable shortcuts:** Settings → Keymap (search, capture, alternatives, conflicts, reset).
+- [x] **Git identity:** Settings → Git sets `user.name` / `user.email`, globally and per repository. A commit that fails for a missing identity offers "Set name and email".

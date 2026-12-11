@@ -186,6 +186,7 @@
 .dg-menu-item.is-danger .dg-icon { color: var(--dg-text-error); }
 .dg-menu-check { width: 14px; flex: none; display: inline-flex; }
 .dg-menu-icon { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.dg-menu.no-check .dg-menu-check, .dg-menu.no-icon .dg-menu-icon { display: none; }
 .dg-menu-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .dg-menu-shortcut { margin-left: 24px; color: var(--dg-menu-accelerator-fg); font-size: var(--dg-font-size-medium); }
 .dg-menu-trailing { display: none; width: calc(20 * var(--dg-u)); height: calc(20 * var(--dg-u)); margin-right: -4px; border-radius: 4px; }

@@ -1,0 +1,48 @@
+/*
+ * About dialog, after the About dialog of Datum: a title band, a flush body in two columns (the mark on an accent ->
+ * violet wash | name, tagline, facts, links) and a footer band. The frame rules apply to the About dialog only
+ * (`:has(.dg-about)`); every other dialog keeps the standard frame.
+ */
+.dg-dialog:has(.dg-about) { position: relative; overflow: hidden; padding: 0; }
+/* 2px accent -> violet line along the top edge; absolute, so nothing moves */
+.dg-dialog:has(.dg-about)::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; z-index: 1; pointer-events: none;
+  background: linear-gradient(90deg, var(--dg-accent), var(--dg-special));
+}
+.dg-dialog:has(.dg-about) .dg-dialog-title {
+  display: flex; align-items: center; min-height: calc(40 * var(--dg-u)); margin: 0; padding: 0 var(--dg-space-6);
+  border-bottom: 1px solid var(--dg-separator);
+}
+.dg-dialog:has(.dg-about) .dg-dialog-body { padding: 0; margin: 0; gap: 0; }
+.dg-dialog:has(.dg-about) .dg-dialog-footer { margin: 0; padding: var(--dg-space-5) var(--dg-space-6); border-top: 1px solid var(--dg-separator); }
+
+.dg-about { display: grid; grid-template-columns: 216px minmax(0, 1fr); line-height: calc(20 * var(--dg-u)); }
+/* left: the mark, large, on a soft accent -> violet wash (the same two hues as the top edge) */
+.dg-about-hero {
+  display: flex; align-items: center; justify-content: center; padding: var(--dg-space-8) 0;
+  background:
+    radial-gradient(circle at 50% 46%, var(--dg-accent-wash), transparent 68%),
+    linear-gradient(160deg, transparent 40%, var(--dg-special-wash-soft));
+  border-right: 1px solid var(--dg-separator);
+}
+.dg-about-hero .dg-applogo { filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.22)); user-select: none; -webkit-user-select: none; }
+
+.dg-about-main { display: flex; flex-direction: column; min-width: 0; padding: var(--dg-space-7) var(--dg-space-8) var(--dg-space-6); }
+.dg-about-name { font-size: var(--dg-font-size-h1); line-height: calc(28 * var(--dg-u)); font-weight: var(--dg-weight-semibold); color: var(--dg-text); }
+.dg-about-tagline { color: var(--dg-text-secondary); }
+.dg-about-rows {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); align-content: start; gap: var(--dg-space-2) var(--dg-space-6);
+  margin: var(--dg-space-6) 0 0; padding-top: var(--dg-space-5); border-top: 1px solid var(--dg-separator);
+  user-select: text; -webkit-user-select: text; cursor: text;
+}
+.dg-about-rows dt { color: var(--dg-text-secondary); }
+.dg-about-rows dd { margin: 0; color: var(--dg-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.dg-about-links { display: flex; flex-wrap: wrap; gap: var(--dg-space-1) var(--dg-space-6); margin-top: var(--dg-space-6); }
+.dg-about-link {
+  display: inline-flex; align-items: center; gap: var(--dg-space-3); margin: 0 calc(-1 * var(--dg-space-2)); padding: 0 var(--dg-space-2);
+  border-radius: var(--dg-button-radius); color: var(--dg-text-link); text-decoration: none; white-space: nowrap;
+}
+.dg-about-link .dg-icon { flex: none; color: currentColor; }
+.dg-about-link:hover > span { text-decoration: underline; text-underline-offset: 2px; }
+.dg-about-link:focus-visible { outline: var(--dg-focus-width) solid var(--dg-focus-ring); outline-offset: 0; }

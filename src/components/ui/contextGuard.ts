@@ -5,7 +5,8 @@
  *
  *   - a right click that a component handled (it called `preventDefault`) is left alone;
  *   - on an editable target (text input, textarea, contenteditable, CodeMirror) it opens the text menu
- *     (Undo, Redo, Cut, Copy, Paste, Select all);
+ *     (Undo, Redo, Cut, Copy, Paste, Select all). In a text field that has the spell check on, a misspelled word at
+ *     the caret (or the one-word selection) puts its corrections at the top of the menu (`state/spell.ts`);
  *   - on selected text that cannot be edited (`dg-selectable`: dialog text, commit message, console output) it opens
  *     Copy and Select all;
  *   - anywhere else it is only cancelled;
@@ -13,8 +14,11 @@
  */
 import { redo, selectAll, undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
-import { type EditActions, type EditState, editMenuItems, readOnlyMenuItems } from "./editMenu";
+import { spellCheck, spellCheckOn } from "../../state/spell";
+import { type EditActions, type EditState, type SpellMenu, editMenuItems, readOnlyMenuItems } from "./editMenu";
 import { openContextMenu } from "./Menu";
+import { charIndexAtPoint } from "./pointerOffset";
+import { type WordRange, spellTarget, wordAtChar } from "./spellWord";
 import { copyText } from "./util";
 
 /** `<input>` types that hold text (the others are buttons, checkboxes, colours...). */
@@ -138,6 +142,49 @@ function actionsFor(f: Field): EditActions {
   };
 }
 
+/**
+ * The word to check in a field, or null when the field gets no spelling help: the spell check is off, the field does
+ * not ask for it (`spellcheck="true"`, so the webview underlines it too), it is not plain text or it cannot be written.
+ * The word is the one under the pointer (measured on a hidden copy of the field, `pointerOffset.ts`). When the pointer
+ * is not over a character of the text (blank area, past the end of a line) the caret and the selection decide.
+ */
+function spellWordOf(f: Field, x: number, y: number): WordRange | null {
+  if (f.kind !== "input" || !spellCheckOn()) return null;
+  const el = f.el;
+  if (el.readOnly || el.disabled) return null;
+  if (el instanceof HTMLInputElement && el.type !== "text" && el.type !== "search" && el.type !== "") return null;
+  const attr = el.getAttribute("spellcheck");
+  if (attr !== "true" && attr !== "") return null;
+  const index = charIndexAtPoint(el, x, y);
+  if (index !== null) {
+    const word = wordAtChar(el.value, index);
+    // a right click inside a larger selection is about that selection (to copy or cut it): keep it, no spelling help
+    const from = el.selectionStart ?? 0;
+    const to = el.selectionEnd ?? 0;
+    if (word && from !== to && from <= word.start && word.end <= to && (from !== word.start || to !== word.end)) return null;
+    return word;
+  }
+  return spellTarget(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0);
+}
+
+/** The corrections of the misspelled word, or null (word right, no answer in time, no word). The wait is short on purpose. */
+async function spellMenuFor(f: Field, target: WordRange): Promise<SpellMenu | null> {
+  if (f.kind !== "input") return null;
+  const answer = await spellCheck(target.word);
+  if (!answer || answer.correct) return null;
+  const el = f.el;
+  return {
+    suggestions: answer.suggestions,
+    replace: (suggestion) => {
+      // the text may have changed while the menu was open: replace only the word that was checked
+      if (el.value.slice(target.start, target.end) !== target.word) return;
+      el.focus();
+      el.setSelectionRange(target.start, target.end);
+      insert(f, suggestion);
+    },
+  };
+}
+
 /** Selected text of the page that a right click at `target` is on, with the element to select for "Select all". */
 function readOnlySelection(target: EventTarget | null): { text: string; scope: Element } | null {
   const sel = window.getSelection();
@@ -169,6 +216,15 @@ function openReadOnlyMenu(e: MouseEvent, sel: { text: string; scope: Element }):
   );
 }
 
+/**
+ * Counts the presses and keys since the last right click. The spelling menu opens a moment after the click; if the
+ * user did something in between (Esc, a click, typing, another right click), that late menu is not wanted any more.
+ */
+let inputSeq = 0;
+const bumpInput = () => {
+  inputSeq++;
+};
+
 function onContextMenu(e: MouseEvent): void {
   // development builds: Shift+right-click is the way to "Inspect element"
   if (import.meta.env.DEV && e.shiftKey) return;
@@ -178,7 +234,23 @@ function onContextMenu(e: MouseEvent): void {
   if (handled) return;
   const field = fieldAt(e.target);
   if (field) {
-    openContextMenu(e, editMenuItems(stateOf(field), actionsFor(field)));
+    const word = spellWordOf(field, e.clientX, e.clientY);
+    if (!word) {
+      openContextMenu(e, editMenuItems(stateOf(field), actionsFor(field)));
+      return;
+    }
+    // the answer is awaited for a moment only: after that the plain menu opens
+    const ticket = ++inputSeq;
+    void spellMenuFor(field, word)
+      .catch(() => null)
+      .then((spell) => {
+        if (ticket !== inputSeq || !field.el.isConnected) return;
+        // show which word the corrections are for
+        if (spell && field.kind === "input" && (field.el.selectionStart !== word.start || field.el.selectionEnd !== word.end)) {
+          field.el.setSelectionRange(word.start, word.end);
+        }
+        openContextMenu(e, editMenuItems(stateOf(field), actionsFor(field), spell));
+      });
     return;
   }
   const selected = readOnlySelection(e.target);
@@ -188,5 +260,11 @@ function onContextMenu(e: MouseEvent): void {
 /** Cancels the webview's context menu everywhere and offers the text menus. Returns the cleanup. */
 export function installContextMenuGuard(): () => void {
   window.addEventListener("contextmenu", onContextMenu);
-  return () => window.removeEventListener("contextmenu", onContextMenu);
+  window.addEventListener("pointerdown", bumpInput, true);
+  window.addEventListener("keydown", bumpInput, true);
+  return () => {
+    window.removeEventListener("contextmenu", onContextMenu);
+    window.removeEventListener("pointerdown", bumpInput, true);
+    window.removeEventListener("keydown", bumpInput, true);
+  };
 }

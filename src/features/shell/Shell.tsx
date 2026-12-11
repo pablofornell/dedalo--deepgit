@@ -17,7 +17,7 @@ import { Sidebar } from "../sidebar/Sidebar";
 import { StatusBar } from "../statusbar/StatusBar";
 import { TitleBar } from "../titlebar/TitleBar";
 import { bottomTool, openBottomTool, sidebarVisible, toggleBottomTool, toggleSidebar, type BottomTool } from "../../state/layout";
-import { changesScopeCount, detailsTab, mainTab, setDetailsTab, setMainTab } from "../../state/selection";
+import { changesScopeCount, commitFor, detailsTab, detailsTabFor, mainTab, setDetailsTab, setMainTab } from "../../state/selection";
 import { projectBusy } from "../../state/busy";
 import { activeProject, selectedRepos } from "../../state/workspace";
 import { keysFor, formatKeys, register } from "../../state/keymap";
@@ -117,6 +117,12 @@ export function Shell(): JSX.Element {
   // The maximized column only makes sense on "File changes": leaving that tab restores the width. Each main tab has its
   // own column tab, so a main tab switch to a tab on "Changed files" also restores the width.
   createEffect(on(detailsTab, (t) => t !== "diff" && setMaximized(false), { defer: true }));
+  // On Local changes "Changed files" only lists the files of a stash picked in the sidebar; with no stash open it is empty,
+  // so the tab is hidden and the column shows "File changes".
+  const changedFilesTab = () => mainTab() !== "changes" || !!commitFor("changes");
+  createEffect(() => {
+    if (!commitFor("changes") && detailsTabFor("changes") === "files") setDetailsTab("diff", "changes");
+  });
   // Each time Local changes is opened the column is at its largest width again (until the splitter is moved).
   createEffect(on(mainTab, (t) => t === "changes" && armFullOnChanges(), { defer: true }));
   // A reset in Settings also restores a maximized column, so the new width is visible at once.
@@ -232,9 +238,11 @@ export function Shell(): JSX.Element {
               <Splitter orientation="vertical" reverse size={detailsW()} onSize={resizeDetails} min={MIN_DETAILS} max={() => maxDetails(rowWidth(), SPLIT)} defaultSize={defaultDetails(rowWidth(), SPLIT, defaultRatio(tabKey()))} persistKey={resizeKey() === "log" ? detailsPersistKey("log") : undefined} />
               <aside class="dg-shell-island dg-shell-details" style={{ width: detailsW() + "px" }} aria-label="Details">
                 <div class="dg-shell-head" role="tablist" aria-label="Details tabs">
-                  <button type="button" role="tab" aria-selected={detailsTab() === "files"} class="dg-shell-tab" classList={{ "is-on": detailsTab() === "files" }} onClick={() => setDetailsTab("files")}>
-                    Changed files
-                  </button>
+                  <Show when={changedFilesTab()}>
+                    <button type="button" role="tab" aria-selected={detailsTab() === "files"} class="dg-shell-tab" classList={{ "is-on": detailsTab() === "files" }} onClick={() => setDetailsTab("files")}>
+                      Changed files
+                    </button>
+                  </Show>
                   <button
                     type="button"
                     role="tab"

@@ -1,0 +1,17 @@
+/* The git name and email boxes of Settings, Git. Prefix dg-identity-. Only --dg-* tokens. */
+
+.dg-identity { display: flex; flex-direction: column; gap: var(--dg-space-1); width: calc(320 * var(--dg-u)); }
+.dg-identity-line { display: flex; align-items: center; gap: var(--dg-space-3); }
+.dg-identity-field { flex: 1; min-width: 0; }
+/* the clear button always takes its room, so the box does not change size when an override appears */
+.dg-identity-clear.is-hidden { visibility: hidden; }
+.dg-identity-clear-space { flex: none; width: calc(18 * var(--dg-u)); }
+/* one line is always reserved under the box: Saved, a hint or an error appear without moving the rows */
+.dg-identity-status { display: flex; align-items: flex-start; gap: var(--dg-space-2); min-height: calc(16 * var(--dg-u)); font-size: var(--dg-font-size-medium); line-height: calc(16 * var(--dg-u)); color: var(--dg-text-secondary); }
+.dg-identity-status .dg-icon { flex: none; margin-top: 1px; }
+.dg-identity-status.is-saved { color: var(--dg-text-success); }
+.dg-identity-status.is-warning { color: var(--dg-text-warning); }
+.dg-identity-status.is-error { color: var(--dg-text-error); }
+.dg-identity-repo { display: inline-flex; align-items: center; gap: var(--dg-space-3); min-width: 0; max-width: calc(320 * var(--dg-u)); font-weight: var(--dg-weight-medium); }
+.dg-identity-repo .dg-icon { flex: none; color: var(--dg-icon-secondary); }
+.dg-identity-note { display: flex; align-items: center; justify-content: space-between; gap: var(--dg-space-5); }

@@ -11,7 +11,7 @@ import { formatDate } from "../../state/dates";
 import { fetchAge } from "../../state/fetchAge";
 import { bottomTool, toggleBottomTool } from "../../state/layout";
 import { showDialog } from "../../state/dialogs";
-import { runBinding, shortcutLabel } from "../../state/keymap";
+import { keysFor, runBinding, shortcutLabel } from "../../state/keymap";
 import { settings, setSetting, type ThemePref } from "../../state/settings";
 import { focusedRepo, projectRepos, projectTotals, summary } from "../../state/workspace";
 import { BranchWidget } from "./BranchWidget";
@@ -110,8 +110,10 @@ export function TitleBar(): JSX.Element {
             <Spinner size={16} />
           </Show>
         </button>
-        <button type="button" class="dg-titlebar-btn dg-titlebar-pull" aria-label="Pull" data-tip={pullTip()} data-tip-shortcut={shortcutLabel("git.pull")} onClick={pull}>
-          <Icon name="pull" />
+        <button type="button" class="dg-titlebar-btn dg-titlebar-pull" aria-label="Pull" data-tip={pullTip()} data-tip-shortcut={shortcutLabel("git.pull")} onClick={pull} aria-busy={actions.isRunning("pull")}>
+          <Show when={actions.isRunning("pull")} fallback={<Icon name="pull" />}>
+            <Spinner size={16} />
+          </Show>
           <Show when={projectTotals().behind > 0}>
             <span class="dg-titlebar-n dg-titlebar-n-down">{projectTotals().behind}</span>
           </Show>
@@ -124,8 +126,11 @@ export function TitleBar(): JSX.Element {
           data-tip={pushTip()}
           data-tip-shortcut={shortcutLabel("git.push")}
           onClick={push}
+          aria-busy={actions.isRunning("push")}
         >
-          <Icon name="push" />
+          <Show when={actions.isRunning("push")} fallback={<Icon name="push" />}>
+            <Spinner size={16} />
+          </Show>
           <Show when={projectTotals().ahead > 0}>
             <span class="dg-titlebar-n">{projectTotals().ahead}</span>
           </Show>
@@ -136,7 +141,7 @@ export function TitleBar(): JSX.Element {
         <button type="button" class="dg-titlebar-search" onClick={() => runBinding("palette.open")} aria-label="Search everywhere">
           <Icon name="search" />
           <span class="dg-titlebar-search-text">Search commits, branches, files, actions</span>
-          <Kbd keys="Shift Shift" small />
+          <Show when={keysFor("palette.open")[0]}>{(k) => <Kbd keys={k()} small />}</Show>
         </button>
       </div>
 

@@ -629,3 +629,22 @@ export interface InitInfo {
   /** Root of the repository that contains the folder (the new repository would be nested), or null. */
   parentRepo: string | null;
 }
+
+/** A user name and email; a key that is not set is null. */
+export interface IdentityValues {
+  name: string | null;
+  email: string | null;
+}
+
+/** `identity_get`: the git user name and email. */
+export interface Identity {
+  /** `git config --global`. */
+  global: IdentityValues;
+  /** The config of the repository that was asked for; both null when none was. */
+  local: IdentityValues;
+  /** What git uses for a commit there: local, else global, else system. */
+  effective: IdentityValues;
+}
+
+/** Which config file `identity_set` writes. */
+export type IdentityScope = "global" | "local";

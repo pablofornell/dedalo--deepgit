@@ -101,6 +101,7 @@ const ICONS = {
   themeDark: `<path d="M13 9.6A5.5 5.5 0 1 1 6.4 3a4.4 4.4 0 0 0 6.6 6.6Z"/>`,
   themeSystem: `<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor"/>`,
   bell: `<path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3Z"/><path d="M6.5 14h3"/>`,
+  keyboard: `<rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M4 6.5h.01M6.5 6.5h.01M9 6.5h.01M11.5 6.5h.01M4 9.5h.01M12 9.5h.01M6.5 9.5h3"/>`,
 } as const;
 
 export type IconName = keyof typeof ICONS;

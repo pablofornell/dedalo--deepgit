@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { type EditState, editMenuItems, readOnlyMenuItems } from "./editMenu";
+import { type EditState, type SpellMenu, editMenuItems, readOnlyMenuItems } from "./editMenu";
 
 const run = () => ({ undo: vi.fn(), redo: vi.fn(), cut: vi.fn(), copy: vi.fn(), paste: vi.fn(), selectAll: vi.fn() });
 const summary = (items: ReturnType<typeof editMenuItems>) => items.map((i) => (i.separator ? "-" : `${i.label}${i.disabled ? " (off)" : ""}`));
@@ -34,6 +34,30 @@ describe("editMenuItems", () => {
     const items = editMenuItems(state(), r);
     for (const i of items) i.onSelect?.();
     expect([r.undo, r.redo, r.cut, r.copy, r.paste, r.selectAll].map((f) => f.mock.calls.length)).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  describe("spelling suggestions", () => {
+    const spell = (suggestions: string[]): SpellMenu => ({ suggestions, replace: vi.fn() });
+
+    it("puts the suggestions at the top, then a separator and the usual items", () => {
+      const items = editMenuItems(state(), run(), spell(["receive", "relieve"]));
+      expect(summary(items)).toEqual(["receive", "relieve", "-", "Undo", "Redo", "-", "Cut", "Copy", "Paste", "-", "Select all"]);
+    });
+
+    it("replaces the word with the chosen suggestion", () => {
+      const sp = spell(["receive", "relieve"]);
+      editMenuItems(state(), run(), sp)[1].onSelect?.();
+      expect(sp.replace).toHaveBeenCalledWith("relieve");
+    });
+
+    it("shows a disabled note when there is no suggestion", () => {
+      expect(summary(editMenuItems(state(), run(), spell([]))).slice(0, 3)).toEqual(["No spelling suggestions (off)", "-", "Undo"]);
+    });
+
+    it("adds nothing for a correct word (no spell menu) or a field that cannot be written", () => {
+      expect(summary(editMenuItems(state(), run(), null))[0]).toBe("Undo");
+      expect(summary(editMenuItems(state({ writable: false }), run(), spell(["receive"])))[0]).toBe("Undo (off)");
+    });
   });
 });
 

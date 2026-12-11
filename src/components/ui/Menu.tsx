@@ -83,6 +83,8 @@ const [levels, setLevels] = createSignal<Level[]>([]);
 let openTimer = 0;
 /** Where the focus was when a menu with a search field opened. */
 let focusBefore: HTMLElement | null = null;
+/** Button the open dropdown hangs from. A press on it toggles the menu: closing on the press and reopening on the click kept it open. */
+let openAnchor: HTMLElement | null = null;
 /** Last pointer position seen over the menu; used to tell "moving towards the submenu" from "moving to another item". */
 let lastPointer: { x: number; y: number } | null = null;
 
@@ -107,15 +109,18 @@ export function openContextMenu(e: PointLike | MouseEvent, items: MenuItem[] | (
   const y = "clientY" in e ? e.clientY : e.y;
   const list = typeof items === "function" ? items() : items;
   if (list.length === 0) return;
+  openAnchor = null;
   setLevels([{ items: list, x, y, active: -1 }]);
 }
 
 /** Opens a dropdown menu under `anchor` (a button). */
 export function openMenu(anchor: HTMLElement, items: MenuItem[] | (() => MenuItem[]), opts?: { search?: MenuSearch }): void {
+  if (levels().length > 0 && openAnchor === anchor) return closeMenu();
   const r = anchor.getBoundingClientRect();
   const list = typeof items === "function" ? items() : items;
   if (list.length === 0) return;
   if (opts?.search) focusBefore = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  openAnchor = anchor;
   setLevels([{ items: list, x: r.left, y: r.bottom + 2, parent: r, active: -1, search: opts?.search, all: opts?.search ? list : undefined, query: "" }]);
 }
 
@@ -131,6 +136,7 @@ function setQuery(query: string): void {
 
 export function closeMenu(): void {
   window.clearTimeout(openTimer);
+  openAnchor = null;
   setLevels([]);
   // a menu with a search field took the focus: give it back
   const back = focusBefore;
@@ -277,6 +283,16 @@ function MenuPanel(props: { level: Accessor<Level>; depth: number }): JSX.Elemen
   const items = createMemo(() => props.level().items);
   const search = createMemo(() => props.level().search);
   const noMatch = () => !!props.level().query?.trim() && items().length === 0;
+  // The tick and icon columns take space only when some item of the panel uses them: a menu with no ticks or no icons
+  // (the text menu of a field, for example) starts its labels at the left edge. A search reads every item, not only the
+  // matches, so the columns do not come and go while the user types.
+  const columns = createMemo(() => {
+    const every = props.level().all ?? items();
+    return {
+      check: every.some((it) => !it.separator && !it.heading && it.checked !== undefined),
+      icon: every.some((it) => !it.separator && !it.heading && !!it.icon),
+    };
+  });
   let list: HTMLDivElement | undefined;
   let input: HTMLInputElement | undefined;
   // the highlighted row stays in view when the list scrolls
@@ -310,6 +326,7 @@ function MenuPanel(props: { level: Accessor<Level>; depth: number }): JSX.Elemen
     <div
       ref={box}
       class="dg-popup dg-menu"
+      classList={{ "no-check": !columns().check, "no-icon": !columns().icon }}
       role="menu"
       data-menu-level={props.depth}
       style={{ visibility: "hidden" }}
@@ -437,6 +454,8 @@ export function MenuHost(): JSX.Element {
     const down = (e: PointerEvent) => {
       if (levels().length === 0) return;
       if ((e.target as Element | null)?.closest?.(".dg-menu")) return;
+      // a press on the button the menu hangs from is its toggle: the click that follows closes the menu (`openMenu`)
+      if (openAnchor?.contains(e.target as Node)) return;
       closeMenu();
     };
     const dismiss = () => closeMenu();

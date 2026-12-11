@@ -1,16 +1,37 @@
 import { type JSX } from "solid-js";
-import { closeWindow, minimizeWindow, toggleMaximizeWindow } from "../../api/window";
+import { closeWindow, minimizeWindow, startDraggingWindow, toggleMaximizeWindow } from "../../api/window";
 import { Icon } from "./Icon";
+import { dragShouldStart, pressCanDrag } from "./windowDrag";
 
 /**
  * Spread on the empty parts of the title bar so the window can be dragged and a double-click maximizes it:
  *
  *   <div class="my-titlebar" {...dragRegion}>…</div>
  *
- * (Tauri only honours `data-tauri-drag-region` on the element that was clicked, not its children.)
+ * Only the element that was pressed counts, not its children. The drag starts when the pointer moves with the button
+ * held, never on the press itself (see `windowDrag.ts`): `data-tauri-drag-region` starts it on the press, and a plain
+ * click in the bar then made the next click on a title bar button get lost.
  */
 export const dragRegion = {
-  "data-tauri-drag-region": true,
+  onMouseDown: (e: MouseEvent) => {
+    if (!pressCanDrag(e)) return;
+    e.preventDefault(); // no text cursor or selection while dragging
+    const from = { x: e.clientX, y: e.clientY };
+    const stop = () => {
+      window.removeEventListener("mousemove", move, true);
+      window.removeEventListener("mouseup", stop, true);
+      window.removeEventListener("blur", stop);
+    };
+    const move = (m: MouseEvent) => {
+      if (m.buttons === 0) return stop(); // the release was missed
+      if (!dragShouldStart(from, { x: m.clientX, y: m.clientY })) return;
+      stop();
+      void startDraggingWindow();
+    };
+    window.addEventListener("mousemove", move, true);
+    window.addEventListener("mouseup", stop, true);
+    window.addEventListener("blur", stop);
+  },
   onDblClick: (e: MouseEvent) => {
     if (e.target === e.currentTarget) void toggleMaximizeWindow();
   },

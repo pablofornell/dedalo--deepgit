@@ -1,7 +1,7 @@
 /** Branch widget (DESIGN.md 5.1 #3): the current branch of the project and the popup that switches it. Ctrl+Shift+`. */
 import { type JSX, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { AheadBehind, Icon } from "../../components/ui";
-import { register } from "../../state/keymap";
+import { register, shortcutLabel } from "../../state/keymap";
 import { focusedRepo, projectRepos, summary } from "../../state/workspace";
 import { BranchPopup } from "./BranchPopup";
 
@@ -56,7 +56,7 @@ export function BranchWidget(): JSX.Element {
         aria-haspopup="dialog"
         aria-expanded={open()}
         data-tip="Branches"
-        data-tip-shortcut="Ctrl+Shift+`"
+        data-tip-shortcut={shortcutLabel("branch.popup")}
         onClick={() => setOpen(!open())}
       >
         <Icon name={info().detached ? "detachedHead" : "branch"} />
