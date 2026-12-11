@@ -4,6 +4,10 @@
  * `@codemirror/search` keeps the query, finds the matches and highlights them. This module only supplies the panel
  * (`search({ createPanel })`) and the key bindings. The panel is a small Solid component rendered into the panel DOM.
  * The query and the three options stay for the session, for all tabs: `session` holds them, and a new panel starts from it.
+ *
+ * Two kinds of read-only. While the quick editor saves, the view is locked for a moment (`EditorState.readOnly`): the replace
+ * row simply goes away. An editor whose text can never change (the Remote files dialog) passes `findExtension({ readOnlyReason })`:
+ * the replace toggle, row and buttons stay, disabled, with the reason as their tooltip, like a read-only editor of VS Code.
  */
 import {
   SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, searchPanelOpen,
@@ -26,6 +30,12 @@ let session: SearchQuery = emptyQuery();
 const LARGE_DOC = 200_000;
 const SCAN_DELAY_MS = 150;
 const seekTimers = new WeakMap<EditorView, ReturnType<typeof setTimeout>>();
+
+/** Options of the widget. */
+export interface FindOptionsConfig {
+  /** The text of the editor can never change: the replace controls show disabled, with this text as their tooltip. */
+  readOnlyReason?: string;
+}
 
 /** What the commands need from the open panel of a view. */
 interface Controller {
@@ -68,6 +78,22 @@ export function openFind(view: EditorView, replace = false): boolean {
   return true;
 }
 
+/**
+ * Opens the widget with the given query and leaves the focus where it is (the results of a project search use it: the
+ * find widget then holds what was searched). Without the widget open it opens it first.
+ */
+export function showQuery(view: EditorView, patch: Partial<FindOptions> & { search?: string }): void {
+  const spec = withQuery(session, patch);
+  session = spec;
+  if (!searchPanelOpen(view.state)) openSearchPanel(view);
+  commitQuery(view, spec, false);
+}
+
+/** True while the widget is open in the view. */
+export function isFindOpen(view: EditorView): boolean {
+  return searchPanelOpen(view.state);
+}
+
 /** Toggle command for one of the options. It opens the widget when it is closed. */
 function toggleOption(key: keyof FindOptions) {
   return (view: EditorView): boolean => {
@@ -108,11 +134,13 @@ export const findKeymap: KeyBinding[] = [
 ];
 
 /** The search engine of the editor, with the widget as its panel. Add `findKeymap` to the key bindings as well. */
-export function findExtension(): Extension {
-  return search({ createPanel: createFindPanel, literal: true });
+export function findExtension(config: FindOptionsConfig = {}): Extension {
+  return search({ createPanel: (view) => createFindPanel(view, config), literal: true });
 }
 
-function createFindPanel(view: EditorView): Panel {
+function createFindPanel(view: EditorView, config: FindOptionsConfig): Panel {
+  /** An editor that stays read-only: the replace controls are disabled, not hidden. */
+  const fixed = config.readOnlyReason;
   const dom = document.createElement("div");
   dom.className = "dg-qe-find-host";
 
@@ -124,10 +152,11 @@ function createFindPanel(view: EditorView): Panel {
     const [readOnly, setReadOnly] = createSignal(view.state.readOnly);
     const text = createMemo(() => counterText(stats()));
     const bad = createMemo(() => isErrorState(stats()));
+    const hideReplace = () => fixed === undefined && readOnly();
     const canReplace = createMemo(() => !readOnly() && stats().kind === "some");
-    return { disposeRoot, spec, setSpec, stats, setStats, expanded, setExpanded, readOnly, setReadOnly, text, bad, canReplace };
+    return { disposeRoot, spec, setSpec, stats, setStats, expanded, setExpanded, readOnly, setReadOnly, text, bad, canReplace, hideReplace };
   });
-  const { spec, setSpec, setStats, expanded, setExpanded, readOnly, setReadOnly, text, bad, canReplace } = ui;
+  const { spec, setSpec, setStats, expanded, setExpanded, setReadOnly, text, bad, canReplace, hideReplace } = ui;
 
   // The matches are counted when the document or the query changes. A cursor move only looks up the current one in the list.
   // A large document is counted after a pause in the changes. A query with no text or a bad regex needs no scan.
@@ -166,10 +195,16 @@ function createFindPanel(view: EditorView): Panel {
 
   const controller: Controller = {
     show(replace) {
-      if (replace && !readOnly()) {
+      if (replace && !hideReplace()) {
         setExpanded(true);
-        replaceInput?.focus();
-        replaceInput?.select();
+        // a disabled field cannot take the focus: the find field does
+        if (fixed === undefined) {
+          replaceInput?.focus();
+          replaceInput?.select();
+        } else {
+          findInput.focus();
+          findInput.select();
+        }
       } else {
         findInput.focus();
         findInput.select();
@@ -180,8 +215,8 @@ function createFindPanel(view: EditorView): Panel {
 
   const dispose = render(
     () => (
-      <div class="dg-qe-find" classList={{ "is-expanded": expanded() && !readOnly() }} role="search">
-        <Show when={!readOnly()} fallback={<span class="dg-qe-find-expand is-hidden" />}>
+      <div class="dg-qe-find" classList={{ "is-expanded": expanded() && !hideReplace() }} role="search">
+        <Show when={!hideReplace()} fallback={<span class="dg-qe-find-expand is-hidden" />}>
           <button
             type="button"
             class="dg-qe-find-expand"
@@ -222,8 +257,8 @@ function createFindPanel(view: EditorView): Panel {
             <IconButton icon="arrowDown" label="Next match" shortcut="Enter" onClick={() => findNext(view)} />
             <IconButton icon="close" label="Close" shortcut="Escape" onClick={() => closeSearchPanel(view)} />
           </div>
-          <Show when={expanded() && !readOnly()}>
-            <div class="dg-qe-find-row">
+          <Show when={expanded() && !hideReplace()}>
+            <div class="dg-qe-find-row" classList={{ "is-locked": fixed !== undefined }} {...tip(fixed)}>
               <div class="dg-qe-find-field">
                 <input
                   ref={replaceInput}
@@ -232,6 +267,7 @@ function createFindPanel(view: EditorView): Panel {
                   name="replace"
                   placeholder="Replace"
                   aria-label="Replace"
+                  disabled={fixed !== undefined}
                   spellcheck={false}
                   autocomplete="off"
                   value={spec().replace}

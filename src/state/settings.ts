@@ -28,6 +28,8 @@ import { loadPersisted, removePersisted, savePersisted } from "./persist";
 export type ThemePref = "dark" | "light" | "system";
 export type { DateFormat } from "./dateFormat";
 export type DiffMode = "sideBySide" | "unified";
+/** Side of the Remote files dialog where the file tree (and the search) sits. */
+export type RemoteTreeSide = "left" | "right";
 
 /** Periods the auto-fetch can have, in minutes (0 = off). */
 export const AUTO_FETCH_CHOICES = [0, 5, 15, 30, 60] as const;
@@ -40,6 +42,8 @@ export interface Settings {
   /** How every date of the UI is written (`state/dates.ts`): "3 h ago" or "10-11-2026 14:32" (dd-mm-yyyy). */
   dateFormat: DateFormat;
   diffMode: DiffMode;
+  /** Remote files dialog: the file tree and the search are at the right of the content (default) or at the left. */
+  remoteTreeSide: RemoteTreeSide;
   /** Scroll long diff lines by the pointer position near the pane edges (`features/diff/pointerScroll.ts`). */
   diffPointerScroll: boolean;
   /** Response of the horizontal wheel, trackpad swipe and Shift + wheel in File changes: percent 25..300, 100 = as the browser does (`state/horizontalScroll.ts`). */
@@ -80,7 +84,8 @@ export interface Settings {
 export const SETTING_DEFAULTS: Readonly<Settings> = {
   theme: "dark",
   dateFormat: "absolute",
-  diffMode: "sideBySide",
+  diffMode: "unified",
+  remoteTreeSide: "right",
   diffPointerScroll: true,
   hScrollSensitivity: H_SCROLL_DEFAULT,
   // ---- auto-fetch and commit sign-off
@@ -111,6 +116,7 @@ export const SANITIZERS: { [K in keyof Settings]: (v: unknown) => Settings[K] } 
   // "iso" was a format of an earlier version: it is now the absolute one (dd-mm-yyyy)
   dateFormat: (v) => oneOf<DateFormat>("relative", "absolute")(SETTING_DEFAULTS.dateFormat)(v === "iso" ? "absolute" : v),
   diffMode: oneOf<DiffMode>("sideBySide", "unified")(SETTING_DEFAULTS.diffMode),
+  remoteTreeSide: oneOf<RemoteTreeSide>("left", "right")(SETTING_DEFAULTS.remoteTreeSide),
   diffPointerScroll: (v) => (typeof v === "boolean" ? v : SETTING_DEFAULTS.diffPointerScroll),
   hScrollSensitivity: sanitizeHScrollSensitivity,
   autoFetchMinutes: (v) => ((AUTO_FETCH_CHOICES as readonly number[]).includes(v as number) ? (v as number) : SETTING_DEFAULTS.autoFetchMinutes),
@@ -136,6 +142,16 @@ const KEYS = Object.keys(SETTING_DEFAULTS) as (keyof Settings)[];
  */
 export const RETIRED_KEYS = ["laneColors", "repoTintStrength"] as const;
 for (const k of RETIRED_KEYS) removePersisted(k);
+
+/**
+ * One-time migration (1.3.0): the default layout of text diffs became unified. A `diffMode` stored by an earlier version
+ * is forgotten once, so every profile starts unified; a later choice of the user is kept. Image diffs keep their own mode.
+ */
+const DIFF_MODE_MIGRATION = "migrated.diffModeUnified";
+if (!loadPersisted<boolean>(DIFF_MODE_MIGRATION, false)) {
+  removePersisted("diffMode");
+  savePersisted(DIFF_MODE_MIGRATION, true);
+}
 
 const initial = {} as Settings;
 for (const k of KEYS) {

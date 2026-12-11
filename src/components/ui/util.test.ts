@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { breakAfterSeparators, joinRepoPath } from "./util";
+import { breakAfterSeparators, hostIsWindows, joinRepoPath, osPath } from "./util";
 
 describe("joinRepoPath", () => {
   it("joins a POSIX folder with a slash", () => {
@@ -37,5 +37,21 @@ describe("breakAfterSeparators", () => {
     expect(breakAfterSeparators("Stage all")).toBe("Stage all");
     expect(breakAfterSeparators("docs/")).toBe("docs/");
     expect(breakAfterSeparators("a / b")).toBe("a / b");
+  });
+});
+
+describe("osPath", () => {
+  it("writes backslashes on Windows, for relative and absolute paths", () => {
+    expect(osPath("src/features/a.ts", true)).toBe("src\\features\\a.ts");
+    expect(osPath("C:/work/repo/src/a.ts", true)).toBe("C:\\work\\repo\\src\\a.ts");
+    expect(osPath("C:\\work\\repo", true)).toBe("C:\\work\\repo");
+  });
+  it("keeps the path as it is on Linux and macOS", () => {
+    expect(osPath("src/features/a.ts", false)).toBe("src/features/a.ts");
+    expect(osPath("/home/me/odd\\name", false)).toBe("/home/me/odd\\name");
+  });
+  it("tells Windows by the user agent", () => {
+    expect(hostIsWindows("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Edg/120")).toBe(true);
+    expect(hostIsWindows("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15")).toBe(false);
   });
 });

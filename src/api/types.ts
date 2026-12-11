@@ -358,6 +358,38 @@ export interface RevTree {
   truncated: boolean;
 }
 
+/** Options of a search in the files of a revision (`rev_grep`). */
+export interface GrepQuery {
+  pattern: string;
+  caseSensitive: boolean;
+  wholeWord: boolean;
+  /** pattern is a regular expression (else a literal string) */
+  regex: boolean;
+  /** glob patterns, like VS Code "files to include" (e.g. "src/**", "*.ts"); empty = all */
+  include: string[];
+  /** glob patterns, like VS Code "files to exclude"; empty = none */
+  exclude: string[];
+}
+
+export interface GrepLine {
+  /** 1-based */
+  line: number;
+  /** the line text, cut to 1000 chars, no line end */
+  text: string;
+}
+
+export interface GrepFile {
+  path: string;
+  lines: GrepLine[];
+}
+
+export interface GrepResult {
+  /** Sorted by path. */
+  files: GrepFile[];
+  /** stopped at the limit (5000 matching lines) */
+  truncated: boolean;
+}
+
 /** One commit of the history of a single file. */
 export interface FileHistoryEntry {
   oid: string;

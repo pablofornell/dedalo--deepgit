@@ -1,0 +1,86 @@
+/* Markdown preview (MarkdownView). Prefix dg-md-. Tokens only; sizes follow the user's font size (em, font tokens, --dg-u). */
+
+.dg-md {
+  flex: 1 1 0; min-width: 0; min-height: 0; height: 100%; overflow: auto;
+  color: var(--dg-text); font-family: var(--dg-font-ui); font-size: var(--dg-font-size); line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.dg-md-doc { max-width: 90ch; margin: 0 auto; padding: 1.5em 2em 3em; }
+/* a long README: the browser skips layout and paint of what is off screen */
+.dg-md-doc.is-big > * { content-visibility: auto; contain-intrinsic-size: auto 4em; }
+
+/* ---- headings: h1 and h2 get a rule below, like on GitHub */
+.dg-md-h { margin: 1.5em 0 0.7em; font-weight: var(--dg-weight-semibold); line-height: 1.25; }
+.dg-md-doc > :first-child { margin-top: 0; }
+.dg-md-h1 { font-size: var(--dg-font-size-h1); padding-bottom: 0.3em; border-bottom: 1px solid var(--dg-neutral-border); }
+.dg-md-h2 { font-size: var(--dg-font-size-h2); padding-bottom: 0.3em; border-bottom: 1px solid var(--dg-neutral-border); }
+.dg-md-h3 { font-size: var(--dg-font-size-h3); }
+.dg-md-h4 { font-size: var(--dg-font-size-h4); }
+.dg-md-h5 { font-size: var(--dg-font-size); }
+.dg-md-h6 { font-size: var(--dg-font-size); color: var(--dg-text-secondary); }
+
+/* ---- text */
+.dg-md-p { margin: 0 0 1em; }
+.dg-md strong { font-weight: var(--dg-weight-semibold); }
+.dg-md del { color: var(--dg-text-secondary); }
+.dg-md-link { color: var(--dg-text-link); }
+.dg-md-link.is-external, .dg-md-link.is-anchor { cursor: pointer; }
+.dg-md-link.is-external:hover, .dg-md-link.is-anchor:hover { text-decoration: underline; }
+.dg-md-link.is-relative { cursor: default; }
+.dg-md-link:focus-visible { outline: var(--dg-focus-width) solid var(--dg-focus-ring); outline-offset: 1px; border-radius: 2px; }
+
+.dg-md-code {
+  font-family: var(--dg-font-mono); font-size: 0.92em; padding: 0.15em 0.4em;
+  background: var(--dg-neutral-wash); border-radius: var(--dg-pill-radius);
+}
+
+/* ---- code blocks: the editor background and colours, one line per source line */
+.dg-md-pre {
+  margin: 0 0 1em; padding: 0.9em 1.1em; overflow: auto; tab-size: 4;
+  background: var(--dg-editor-bg); color: var(--dg-editor-fg); border: 1px solid var(--dg-neutral-border); border-radius: var(--dg-pill-radius);
+  font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono); line-height: var(--dg-line-height-code);
+}
+.dg-md-pre code { font: inherit; white-space: pre; background: none; padding: 0; overflow-wrap: normal; }
+.dg-md-t-kw { color: var(--dg-editor-keyword); }
+.dg-md-t-str { color: var(--dg-editor-string); }
+.dg-md-t-num { color: var(--dg-editor-number); }
+.dg-md-t-com { color: var(--dg-editor-comment); }
+.dg-md-t-fn { color: var(--dg-editor-function); }
+.dg-md-t-type { color: var(--dg-editor-type); }
+.dg-md-t-field { color: var(--dg-editor-field); }
+.dg-md-t-meta { color: var(--dg-editor-metadata); }
+
+/* ---- block quote: a bar at the left */
+.dg-md-quote { margin: 0 0 1em; padding: 0 1em; color: var(--dg-text-secondary); border-left: calc(3 * var(--dg-u)) solid var(--dg-neutral-border); }
+.dg-md-quote > :last-child { margin-bottom: 0; }
+
+/* ---- lists */
+.dg-md-list { margin: 0 0 1em; padding-left: 2em; list-style: disc; }
+ol.dg-md-list { list-style: decimal; }
+.dg-md-list .dg-md-list:is(ul) { list-style: circle; }
+.dg-md-list .dg-md-list { margin-bottom: 0; }
+.dg-md-list > li + li { margin-top: 0.25em; }
+.dg-md-list > li > :last-child { margin-bottom: 0; }
+.dg-md-list.is-tight > li > .dg-md-p { margin-bottom: 0; }
+.dg-md-list.is-tight > li > .dg-md-list { margin-top: 0.25em; }
+.dg-md-task { list-style: none; }
+.dg-md-task > .dg-md-check { margin: 0 0.5em 0 -1.4em; vertical-align: middle; accent-color: var(--dg-accent); }
+.dg-md-task > .dg-md-p:first-of-type { display: inline; }
+
+/* ---- rule */
+.dg-md-hr { height: 0; margin: 1.5em 0; border: 0; border-top: calc(2 * var(--dg-u)) solid var(--dg-neutral-border); }
+
+/* ---- table: scrolls sideways when it is wider than the page */
+.dg-md-table-wrap { margin: 0 0 1em; overflow-x: auto; }
+.dg-md-table { border-collapse: collapse; }
+.dg-md-table th, .dg-md-table td { padding: 0.4em 0.8em; border: 1px solid var(--dg-neutral-border); vertical-align: top; overflow-wrap: normal; }
+.dg-md-table th { font-weight: var(--dg-weight-semibold); background: var(--dg-neutral-wash-soft); text-align: left; }
+.dg-md-table tbody tr:nth-child(even) td { background: var(--dg-neutral-wash-soft); }
+
+/* ---- images: a real one, or the alt text in a chip */
+.dg-md-img { max-width: 100%; height: auto; vertical-align: middle; }
+.dg-md-img-chip {
+  display: inline-block; max-width: 100%; padding: 0 0.5em; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--dg-font-size-small); line-height: 1.6; color: var(--dg-text-secondary);
+  background: var(--dg-neutral-wash-soft); border: 1px dashed var(--dg-neutral-border); border-radius: var(--dg-pill-radius);
+}

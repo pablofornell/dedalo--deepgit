@@ -66,11 +66,7 @@ fn read_level(
     if scope.is_none() {
         args.push("--includes");
     }
-    args.extend([
-        "-z",
-        "--get-regexp",
-        r"^user\.(name|email)$",
-    ]);
+    args.extend(["-z", "--get-regexp", r"^user\.(name|email)$"]);
     let out = git.run_ok(dir, repo_id, &args, false, None, &[NO_MATCH])?;
     Ok(parse_values(&out.stdout))
 }
@@ -176,7 +172,9 @@ mod tests {
 
     #[test]
     fn parses_the_nul_separated_records_and_the_last_value_wins() {
-        let v = parse_values("user.name\nAda Lovelace\0user.email\nada@example.com\0user.name\n  Ada  \0");
+        let v = parse_values(
+            "user.name\nAda Lovelace\0user.email\nada@example.com\0user.name\n  Ada  \0",
+        );
         assert_eq!(v.name.as_deref(), Some("Ada"));
         assert_eq!(v.email.as_deref(), Some("ada@example.com"));
     }
@@ -184,7 +182,10 @@ mod tests {
     #[test]
     fn blank_and_valueless_keys_are_not_set() {
         assert_eq!(parse_values(""), IdentityValues::default());
-        assert_eq!(parse_values("user.name\n\0user.email\0"), IdentityValues::default());
+        assert_eq!(
+            parse_values("user.name\n\0user.email\0"),
+            IdentityValues::default()
+        );
     }
 
     #[test]

@@ -42,6 +42,20 @@ export function splitPath(path: string): { dir: string; name: string } {
   return i < 0 ? { dir: "", name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
 }
 
+/** True when the app runs on Windows (the webview's user agent says so). */
+export function hostIsWindows(userAgent: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): boolean {
+  return /Windows/i.test(userAgent);
+}
+
+/**
+ * A path written as the OS of the user writes it, for "Copy path": on Windows every "/" becomes "\" (git and the
+ * backend give "src/a.ts" and sometimes "C:/repo"); elsewhere the path is unchanged ("\" is a valid file name
+ * character on Linux and macOS, so it is never touched there).
+ */
+export function osPath(path: string, windows: boolean = hostIsWindows()): string {
+  return windows ? path.replace(/\//g, "\\") : path;
+}
+
 /**
  * Joins a repo folder and a path relative to it (written with "/"). A Windows folder (it has a backslash and no "/")
  * gets backslashes all the way, so the path has one kind of separator. Any other folder gets "/".

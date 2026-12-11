@@ -64,3 +64,14 @@
 - [x] **About dialog:** Same layout as Datum's About dialog.
 - [x] **Configurable shortcuts:** Settings → Keymap (search, capture, alternatives, conflicts, reset).
 - [x] **Git identity:** Settings → Git sets `user.name` / `user.email`, globally and per repository. A commit that fails for a missing identity offers "Set name and email".
+
+## 13. Iteration 6
+- [x] **Remote files: tree side:** The file tree is on the right of the content by default; Settings → Remote files sets the side.
+- [x] **Remote files: find and replace:** Read-only CodeMirror view with the VS Code find widget (replace disabled, as VS Code does in read-only editors).
+- [x] **Remote files: search the branch:** VS Code-style Search view (`rev_grep` = `git grep` over the commit), results by file, F4 / Shift+F4.
+- [x] **Remote files: Markdown preview:** On by default for `.md` / `.markdown` / `.mdx`, Preview / Code switch.
+- [x] **Syntax colours:** About 45 more languages and file types in `features/diff/syntax.ts`.
+- [x] **Log filter bar in a narrow column:** The filters shrink to icons, then move into "More filters"; the normal look is unchanged.
+- [x] **Unified diff by default:** All text diffs (one-time reset of the stored mode); image diffs unchanged.
+- [x] **Copy path:** Every "Copy path" gives a path that is valid on the OS (`osPath`).
+- [x] **Release notes:** The GitHub Release body starts with the section of `CHANGELOG.md` for the version (`scripts/release-notes.sh`).

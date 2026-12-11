@@ -8,7 +8,7 @@ import { type JSX, For, Match, Show, Switch, batch, createEffect, createMemo, cr
 import * as api from "../../api/tauri";
 import type { CommitDetails as CommitDetailsData, FileChange, RefLabel, StashUntracked } from "../../api/types";
 import {
-  Avatar, Badge, Button, EmptyState, HeaderSlot, Icon, IconButton, RefPill, RepoChip, SegmentedControl, StatusLetter, Tree, copyText, createExpanded, fileIconFor,
+  Avatar, Badge, Button, EmptyState, HeaderSlot, Icon, IconButton, RefPill, RepoChip, SegmentedControl, StatusLetter, Tree, copyText, osPath, createExpanded, fileIconFor,
   openContextMenu, openMenu, plural, shortOid, splitPath, statusColorVar, toast, type MenuItem, type TreeRowInfo,
 } from "../../components/ui";
 import * as actions from "../../state/actions";
@@ -395,9 +395,9 @@ export function CommitDetails(props: { tab: MainTab }): JSX.Element {
     },
     { label: "File history", icon: "log", onSelect: () => { const d = details(); if (d) void actions.fileHistory(d.repoId, f.path); } },
     { separator: true },
-    { label: "Copy path", icon: "copy", onSelect: () => void copy(f.path, "path") },
+    { label: "Copy path", icon: "copy", onSelect: () => void copy(osPath(f.path), "path") },
     { label: "Copy file name", onSelect: () => void copy(splitPath(f.path).name, "file name") },
-    ...(f.oldPath ? [{ label: "Copy old path", onSelect: () => void copy(f.oldPath as string, "old path") }] : []),
+    ...(f.oldPath ? [{ label: "Copy old path", onSelect: () => void copy(osPath(f.oldPath as string), "old path") }] : []),
   ];
 
   // ---------------------------------------------------------------- header actions

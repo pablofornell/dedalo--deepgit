@@ -7,7 +7,7 @@ import { For, type JSX, Show, createEffect, createMemo, createResource, createSi
 import * as api from "../../api/tauri";
 import type { RepoStateKind, WorkingTree } from "../../api/types";
 import {
-  Button, HeaderSlot, Icon, IconButton, SegmentedControl, Splitter, copyText, joinRepoPath, loadSplitSize, openContextMenu, plural,
+  Button, HeaderSlot, Icon, IconButton, SegmentedControl, Splitter, copyText, osPath, joinRepoPath, loadSplitSize, openContextMenu, plural,
   type MenuItem, type VirtualListApi,
 } from "../../components/ui";
 import * as actions from "../../state/actions";
@@ -324,7 +324,7 @@ export function ChangesView(): JSX.Element {
   const targets = (row: Row): FileItem[] => (selected().has(row.key) ? items() : rowItems(row));
 
   const pathsText = (list: FileItem[], absolute: boolean): string =>
-    list.map((i) => (absolute ? joinRepoPath(repoById(i.repoId)?.path ?? "", i.file.path) : i.file.path)).join("\n");
+    list.map((i) => osPath(absolute ? joinRepoPath(repoById(i.repoId)?.path ?? "", i.file.path) : i.file.path)).join("\n");
   /** True when a repo of the list is unknown: its absolute path cannot be built. */
   const noAbsolute = (list: FileItem[]): boolean => list.some((i) => !repoById(i.repoId)?.path);
 

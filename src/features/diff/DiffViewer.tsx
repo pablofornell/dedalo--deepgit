@@ -9,7 +9,7 @@ import { type JSX, Match, Show, Switch, batch, createEffect, createMemo, createR
 import { isImagePath } from "../../api/imageFiles";
 import * as api from "../../api/tauri";
 import type { DiffSpec, FileDiff, HunkRef } from "../../api/types";
-import { Button, EmptyState, Icon, IconButton, SegmentedControl, Spinner, StatusLetter, copyText, fileIconFor, openContextMenu, openMenu, plural, shortOid, splitDragging, splitPath, statusColorVar, toast, type MenuItem } from "../../components/ui";
+import { Button, EmptyState, Icon, IconButton, SegmentedControl, Spinner, StatusLetter, copyText, osPath, fileIconFor, openContextMenu, openMenu, plural, shortOid, splitDragging, splitPath, statusColorVar, toast, type MenuItem } from "../../components/ui";
 import { editFile } from "../../state/actions";
 import { confirmAction } from "../../state/dialogs";
 import { repoVersion, workingTreeVersion } from "../../state/events";
@@ -486,7 +486,8 @@ export function DiffViewer(props: DiffViewerProps): JSX.Element {
   });
 
   const copyPath = async () => {
-    if (await copyText(props.path)) toast({ kind: "success", title: "Copied path", body: props.path, timeout: 2000 });
+    const path = osPath(props.path);
+    if (await copyText(path)) toast({ kind: "success", title: "Copied path", body: path, timeout: 2000 });
   };
 
   const optionsMenu = (e: MouseEvent) => {

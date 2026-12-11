@@ -27,4 +27,4 @@ pub use auth::{AuthBroker, AuthContext, AuthMode, AuthOp, AuthOutcome, AuthTicke
 pub use error::GitError;
 pub use identity::{Identity, IdentityScope, IdentityValues};
 pub use model::*;
-pub use runner::{CancelToken, Git, Output, RawOutput, Sink, StderrSink};
+pub use runner::{CancelToken, Git, Output, RawOutput, RecordsOpts, Sink, StderrSink};

@@ -30,7 +30,14 @@ fn global_values_are_written_read_and_removed() {
     let home = tempfile::tempdir().unwrap();
     let g = git_at_home(home.path());
 
-    let id = identity::set(&g, IdentityScope::Global, None, Some("  Ada Lovelace "), Some("ada@example.com")).unwrap();
+    let id = identity::set(
+        &g,
+        IdentityScope::Global,
+        None,
+        Some("  Ada Lovelace "),
+        Some("ada@example.com"),
+    )
+    .unwrap();
     assert_eq!(id.global.name.as_deref(), Some("Ada Lovelace"));
     assert_eq!(id.global.email.as_deref(), Some("ada@example.com"));
     assert_eq!(id.effective, id.global);
@@ -74,18 +81,35 @@ fn the_repository_value_wins_and_clearing_it_goes_back_to_the_global_one() {
     repo.sh(&["config", "--unset", "user.name"]);
     repo.sh(&["config", "--unset", "user.email"]);
 
-    identity::set(&g, IdentityScope::Global, Some(&repo.info), Some("Global Gina"), Some("gina@example.com")).unwrap();
+    identity::set(
+        &g,
+        IdentityScope::Global,
+        Some(&repo.info),
+        Some("Global Gina"),
+        Some("gina@example.com"),
+    )
+    .unwrap();
     let id = identity::read(&g, Some(&repo.info)).unwrap();
     assert_eq!(id.local, Default::default());
     assert_eq!(id.effective.name.as_deref(), Some("Global Gina"));
 
-    let id = identity::set(&g, IdentityScope::Local, Some(&repo.info), Some("Work Gina"), Some("gina@work.example")).unwrap();
+    let id = identity::set(
+        &g,
+        IdentityScope::Local,
+        Some(&repo.info),
+        Some("Work Gina"),
+        Some("gina@work.example"),
+    )
+    .unwrap();
     assert_eq!(id.local.name.as_deref(), Some("Work Gina"));
     assert_eq!(id.global.name.as_deref(), Some("Global Gina"));
     assert_eq!(id.effective.name.as_deref(), Some("Work Gina"));
     assert_eq!(id.effective.email.as_deref(), Some("gina@work.example"));
     // the value is in the config of the repository, not in the global file
-    assert_eq!(repo.sh(&["config", "--local", "user.email"]), "gina@work.example");
+    assert_eq!(
+        repo.sh(&["config", "--local", "user.email"]),
+        "gina@work.example"
+    );
 
     // clearing only the email override: the name override stays
     let id = identity::set(&g, IdentityScope::Local, Some(&repo.info), None, Some("")).unwrap();
@@ -103,7 +127,8 @@ fn a_local_write_needs_a_repository_and_bad_text_writes_nothing() {
     assert!(matches!(err, GitError::Invalid(_)), "{err:?}");
 
     // the email is refused, so the valid name is not written either
-    let err = identity::set(&g, IdentityScope::Global, None, Some("Ada"), Some("a@b\nc")).unwrap_err();
+    let err =
+        identity::set(&g, IdentityScope::Global, None, Some("Ada"), Some("a@b\nc")).unwrap_err();
     assert!(matches!(err, GitError::Invalid(_)), "{err:?}");
     assert_eq!(identity::read(&g, None).unwrap(), Default::default());
 }
@@ -115,14 +140,23 @@ fn the_effective_identity_follows_include_if_rules() {
     let repo = TestRepo::new();
     repo.sh(&["config", "--unset", "user.name"]);
     repo.sh(&["config", "--unset", "user.email"]);
-    // forward slashes: git reads a backslash in a config value as an escape
-    let dir = repo.path().display().to_string().replace('\\', "/");
+    // The .git folder as git itself sees it: on Windows the temp path of the test can be a short 8.3 name or differ in
+    // case from what git resolves, so the path is asked from git and matched without case (`gitdir/i`). Forward
+    // slashes: git reads a backslash in a config value as an escape.
+    let dir = repo
+        .sh(&["rev-parse", "--absolute-git-dir"])
+        .trim()
+        .replace('\\', "/");
     std::fs::write(
         home.path().join(".gitconfig"),
-        format!("[user]\n\tname = Home\n[includeIf \"gitdir:{dir}/\"]\n\tpath = work.cfg\n"),
+        format!("[user]\n\tname = Home\n[includeIf \"gitdir/i:{dir}\"]\n\tpath = work.cfg\n"),
     )
     .unwrap();
-    std::fs::write(home.path().join("work.cfg"), "[user]\n\tname = Work\n\temail = me@work.example\n").unwrap();
+    std::fs::write(
+        home.path().join("work.cfg"),
+        "[user]\n\tname = Work\n\temail = me@work.example\n",
+    )
+    .unwrap();
 
     let id = identity::read(&g, Some(&repo.info)).unwrap();
     assert_eq!(id.global.name.as_deref(), Some("Home"));

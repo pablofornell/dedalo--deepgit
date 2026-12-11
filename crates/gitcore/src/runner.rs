@@ -14,6 +14,17 @@ use crate::auth::{apply_auth_env, AuthBroker, AuthMode, AuthOp, AuthOutcome, Aut
 use crate::error::GitError;
 use crate::model::ConsoleEntry;
 
+/// Options of `Git::run_records_with`.
+#[derive(Clone, Debug, Default)]
+pub struct RecordsOpts<'a> {
+    /// Exit codes that are not an error (empty: only 0). `git grep` exits 1 when nothing matched.
+    pub ok_codes: &'a [i32],
+    /// `LC_ALL` of the process (default "C"). git folds case and reads multi-byte characters by it.
+    pub locale: Option<&'a str>,
+    /// Kills git after this long; the call still succeeds, see `run_records_with`.
+    pub timeout: Option<Duration>,
+}
+
 /// Receives one entry per git call.
 pub type Sink = Arc<dyn Fn(ConsoleEntry) + Send + Sync>;
 
@@ -382,8 +393,23 @@ impl Git {
         repo: &Path,
         repo_id: Option<&str>,
         args: &[&str],
-        mut on_record: impl FnMut(&str) -> bool,
+        on_record: impl FnMut(&str) -> bool,
     ) -> Result<(), GitError> {
+        self.run_records_with(repo, repo_id, args, &RecordsOpts::default(), on_record)
+            .map(|_| ())
+    }
+
+    /// `run_records` with the options of `RecordsOpts` (`git grep`: exit 1 means no match, a
+    /// UTF-8 locale, a time limit). Gives true when the time limit killed git: the records read
+    /// until then were handed over, and that is not an error.
+    pub fn run_records_with(
+        &self,
+        repo: &Path,
+        repo_id: Option<&str>,
+        args: &[&str],
+        opts: &RecordsOpts,
+        mut on_record: impl FnMut(&str) -> bool,
+    ) -> Result<bool, GitError> {
         let started_at = unix_ms();
         let timer = Instant::now();
         let mut cmd = Command::new(&self.bin);
@@ -402,7 +428,7 @@ impl Git {
             .env_remove("GIT_INDEX_FILE")
             .envs(self.extra_env.iter().map(|(k, v)| (k, v)))
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("LC_ALL", "C")
+            .env("LC_ALL", opts.locale.unwrap_or("C"))
             .env("GIT_OPTIONAL_LOCKS", "0")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -417,9 +443,26 @@ impl Git {
                 b
             })
         });
+        let stdout = child.stdout.take();
+        // The time limit: a watchdog thread kills git, which closes the pipe and ends the read below.
+        let child = Arc::new(Mutex::new(child));
+        let timed_out = Arc::new(AtomicBool::new(false));
+        let (stop_dog, dog_rx) = mpsc::channel::<()>();
+        let dog = opts.timeout.map(|limit| {
+            let child = Arc::clone(&child);
+            let timed_out = Arc::clone(&timed_out);
+            std::thread::spawn(move || {
+                if let Err(RecvTimeoutError::Timeout) = dog_rx.recv_timeout(limit) {
+                    timed_out.store(true, Ordering::SeqCst);
+                    if let Ok(mut c) = child.lock() {
+                        let _ = c.kill();
+                    }
+                }
+            })
+        });
         let mut records = 0usize;
         let mut stopped = false;
-        if let Some(pipe) = child.stdout.take() {
+        if let Some(pipe) = stdout {
             let mut reader = std::io::BufReader::new(pipe);
             let mut buf = Vec::new();
             loop {
@@ -441,10 +484,17 @@ impl Git {
                 }
             }
         }
+        drop(stop_dog);
+        if let Some(h) = dog {
+            let _ = h.join();
+        }
+        let timed_out = timed_out.load(Ordering::SeqCst);
+        let mut child = child.lock().unwrap_or_else(|e| e.into_inner());
         if stopped {
             let _ = child.kill();
         }
         let status = child.wait()?;
+        drop(child);
         let stderr = err
             .and_then(|h| h.join().ok())
             .map(|b| String::from_utf8_lossy(&b).into_owned())
@@ -465,14 +515,24 @@ impl Git {
                 exit_code: Some(code),
                 stdout: format!(
                     "{records} records read{}",
-                    if stopped { " (stopped early)" } else { "" }
+                    if timed_out {
+                        " (time limit)"
+                    } else if stopped {
+                        " (stopped early)"
+                    } else {
+                        ""
+                    }
                 ),
                 stderr: truncate(&out.stderr),
                 background: false,
             });
         }
-        if stopped || code == 0 {
-            Ok(())
+        if stopped
+            || timed_out
+            || opts.ok_codes.contains(&code)
+            || (opts.ok_codes.is_empty() && code == 0)
+        {
+            Ok(timed_out)
         } else {
             Err(command_error(repo, args, &out))
         }

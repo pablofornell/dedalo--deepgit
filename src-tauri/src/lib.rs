@@ -113,6 +113,7 @@ pub fn run() {
             commands::file_images,
             commands::list_files,
             commands::rev_tree,
+            commands::rev_grep,
             commands::file_history,
             commands::read_text_file,
             commands::read_ignore_file,

@@ -1,5 +1,5 @@
 /** Context menus of the sidebar tree (DESIGN.md 5.3, 5.11). Every item names the exact branches it acts on. */
-import { copyText, plural, type MenuItem } from "../../components/ui";
+import { copyText, osPath, plural, type MenuItem } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { branchColumn } from "../../state/branchTable";
 import { setChangesRepoId, setMainTab } from "../../state/selection";
@@ -41,7 +41,7 @@ function folderMenu(n: Node<"folder">, ops: FolderOps): MenuItem[] {
     { label: "Expand all", icon: "expand", onSelect: () => ops.setAll(n, true) },
     { label: "Collapse all", icon: "collapse", onSelect: () => ops.setAll(n, false) },
     { separator: true },
-    { label: "Copy path", icon: "copy", disabled: !first, onSelect: () => first && void copyText(folderAbsPath(n.path, first)) },
+    { label: "Copy path", icon: "copy", disabled: !first, onSelect: () => first && void copyText(osPath(folderAbsPath(n.path, first))) },
   ];
 }
 
@@ -78,7 +78,7 @@ function repoMenu(n: Node<"repo">): MenuItem[] {
     { label: "Browse remote files…", icon: "remote", onSelect: () => void actions.remoteFiles(id) },
     { label: "Gitignore templates…", icon: "list", onSelect: () => void actions.openIgnoreTemplates(id) },
     { separator: true },
-    { label: "Copy path", icon: "copy", onSelect: () => void copyText(repo?.path ?? "") },
+    { label: "Copy path", icon: "copy", onSelect: () => void copyText(osPath(repo?.path ?? "")) },
   );
   return items;
 }
@@ -183,7 +183,7 @@ export function nodeMenu(n: SidebarNode, ops: FolderOps): MenuItem[] {
     case "remoteBranch": return remoteBranchMenu(n);
     case "tag": return tagMenu(n);
     case "stash": return stashMenu(n);
-    case "submodule": return [{ label: "Copy path", icon: "copy", onSelect: () => void copyText(n.sub.path) }];
+    case "submodule": return [{ label: "Copy path", icon: "copy", onSelect: () => void copyText(osPath(n.sub.path)) }];
     default: return [];
   }
 }

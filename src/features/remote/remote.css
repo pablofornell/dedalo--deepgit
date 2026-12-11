@@ -1,4 +1,4 @@
-/* Remote files (dialog "remoteFiles"): branch picker and folder tree on the left, file content on the right. Prefix dg-remote-. Use tokens only. */
+/* Remote files (dialog "remoteFiles"): the file content and, at its right (or left, a setting), the side column with the branch picker, the folder tree and the search. Prefix dg-remote-. Use tokens only. */
 
 /* ---- window: a size that follows the viewport, so the dialog does not jump between its states */
 .dg-remote-scrim { place-items: center; padding: 0; }
@@ -22,19 +22,27 @@
 }
 .dg-remote-oid { font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono-small); color: var(--dg-log-hash-fg); }
 
-/* ---- body: two columns */
+/* ---- body: the content and the side column. The side column is at the right unless `.is-tree-left`. */
 .dg-remote-body { flex: 1; min-height: 0; display: flex; }
-.dg-remote-left {
+.dg-remote-side {
   flex: none; width: var(--dg-history-list-width); min-width: 0; min-height: 0; display: flex; flex-direction: column;
-  border-right: 1px solid var(--dg-island-header-border);
+  border-left: 1px solid var(--dg-island-header-border);
 }
-.dg-remote-right { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.dg-remote-right .dg-empty { flex: 1; }
+.dg-remote-body.is-tree-left .dg-remote-side { border-left: 0; border-right: 1px solid var(--dg-island-header-border); }
+.dg-remote-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dg-remote-content .dg-empty { flex: 1; }
 
-/* ---- controls: repository, branch + fetch, filter */
+/* ---- a view of the side column (Files or Search): the same box, so nothing moves when the switch is used */
+.dg-remote-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dg-remote-view[hidden] { display: none; }
+.dg-remote-filter { flex: none; display: flex; flex-direction: column; padding: var(--dg-space-4); border-bottom: 1px solid var(--dg-island-header-border); }
+
+/* ---- controls: repository, branch + fetch, the Files / Search switch */
 .dg-remote-controls { flex: none; display: flex; flex-direction: column; gap: var(--dg-space-3); padding: var(--dg-space-4); border-bottom: 1px solid var(--dg-island-header-border); }
 .dg-remote-revline { display: flex; align-items: center; gap: var(--dg-space-3); min-width: 0; }
 .dg-remote-revpick { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dg-remote-controls .dg-seg { display: flex; }
+.dg-remote-controls .dg-seg-btn { flex: 1; justify-content: center; }
 
 /* ---- summary: file count and the local differences. Fixed height, so the tree does not move when chips come and go. */
 .dg-remote-summary {
@@ -94,26 +102,86 @@
   flex: none; display: flex; align-items: center; gap: var(--dg-space-3); padding: var(--dg-space-3) var(--dg-space-5);
   background: var(--dg-info-wash-soft); color: var(--dg-text-secondary); font-size: var(--dg-font-size-small); border-bottom: 1px solid var(--dg-island-header-border);
 }
-.dg-remote-code-box { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--dg-editor-bg); }
-/* The rows are absolute: the spacer gets the width of the widest line, so a long line scrolls sideways. */
-.dg-remote-lines { font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono); line-height: var(--dg-line-height-code); }
-.dg-remote-lines .dg-vlist-spacer { width: calc((var(--dg-remote-cols, 80) + var(--dg-remote-gutter, 3) + 4) * 1ch + var(--dg-space-7) * 2); }
-.dg-remote-line { display: flex; height: 100%; white-space: pre; }
-.dg-remote-ln {
-  position: sticky; left: 0; flex: none; box-sizing: content-box; width: calc(var(--dg-remote-gutter, 3) * 1ch); padding: 0 var(--dg-space-4) 0 var(--dg-space-5);
-  text-align: right; color: var(--dg-editor-line-number); background: var(--dg-editor-bg); user-select: none;
-}
-.dg-remote-code { color: var(--dg-editor-fg); padding-left: var(--dg-space-4); }
 
-/* ---- syntax (editor tokens) */
-.dg-remote-t-kw { color: var(--dg-editor-keyword); }
-.dg-remote-t-str { color: var(--dg-editor-string); }
-.dg-remote-t-num { color: var(--dg-editor-number); }
-.dg-remote-t-com { color: var(--dg-editor-comment); }
-.dg-remote-t-fn { color: var(--dg-editor-function); }
-.dg-remote-t-type { color: var(--dg-editor-type); }
-.dg-remote-t-field { color: var(--dg-editor-field); }
-.dg-remote-t-meta { color: var(--dg-editor-metadata); }
+/* ---- the code view: a read-only CodeMirror editor. The surface follows the quick editor (`quickedit.css`). */
+.dg-remote-editor { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--dg-editor-bg); }
+.dg-remote-editor .cm-editor { flex: 1; min-height: 0; background: var(--dg-editor-bg); color: var(--dg-editor-fg); font-family: var(--dg-font-mono); font-size: var(--dg-font-size-mono); outline: 0; }
+.dg-remote-editor .cm-scroller { font-family: inherit; line-height: var(--dg-line-height-code); overflow: auto; overflow-anchor: none; }
+.dg-remote-editor .cm-content { padding: 0; min-height: 100%; caret-color: var(--dg-editor-fg); }
+.dg-remote-editor .cm-line { padding: 0 8px 0 6px; height: var(--dg-line-height-code); white-space: pre; }
+.dg-remote-editor .cm-gutters { background: var(--dg-island-bg); color: var(--dg-editor-line-number); border: 0; border-right: 1px solid var(--dg-island-header-border); font-size: calc(var(--dg-font-size-mono) - 0.5px); }
+.dg-remote-editor .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 10px; min-width: calc(36 * var(--dg-u)); line-height: var(--dg-line-height-code); }
+.dg-remote-editor .cm-activeLineGutter { background: transparent; color: var(--dg-editor-line-number-current); }
+.dg-remote-editor .cm-activeLine { background: var(--dg-editor-caret-row); }
+.dg-remote-editor .cm-content ::selection, .dg-remote-editor .cm-line::selection { background: var(--dg-selection-bg); }
+.dg-remote-editor .cm-cursor { border-left-color: var(--dg-editor-fg); }
+.dg-remote-editor .cm-selectionBackground { background: var(--dg-selection-inactive-bg); }
+.dg-remote-editor .cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--dg-selection-bg); }
+.dg-remote-editor .cm-selectionMatch { background: var(--dg-accent-wash-soft); }
+/* Syntax colours: the classes come from `syntaxPlugin`. */
+.dg-remote-editor .dg-mg-t-kw { color: var(--dg-editor-keyword); }
+.dg-remote-editor .dg-mg-t-str { color: var(--dg-editor-string); }
+.dg-remote-editor .dg-mg-t-num { color: var(--dg-editor-number); }
+.dg-remote-editor .dg-mg-t-com { color: var(--dg-editor-comment); }
+.dg-remote-editor .dg-mg-t-fn { color: var(--dg-editor-function); }
+.dg-remote-editor .dg-mg-t-type { color: var(--dg-editor-type); }
+.dg-remote-editor .dg-mg-t-field { color: var(--dg-editor-field); }
+.dg-remote-editor .dg-mg-t-meta { color: var(--dg-editor-metadata); }
+/* A Markdown page fills the content column like the editor. */
+.dg-remote-md { background: var(--dg-editor-bg); }
+
+/* ---- search form of the Search view: the field, its three toggles, the replace row (disabled) and the file filters */
+.dg-remote-search { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dg-remote-sf { flex: none; padding: var(--dg-space-4); border-bottom: 1px solid var(--dg-island-header-border); }
+.dg-remote-sf-main { display: flex; align-items: flex-start; gap: var(--dg-space-1); }
+.dg-remote-sf-expand {
+  flex: none; align-self: stretch; width: calc(16 * var(--dg-u)); padding: 0; display: grid; place-items: start center; padding-top: calc(5 * var(--dg-u));
+  border-radius: 3px; color: var(--dg-icon-secondary);
+}
+.dg-remote-sf-expand:hover { background: var(--dg-hover-bg); }
+.dg-remote-sf-expand .dg-icon { transition: transform var(--dg-dur-fast); }
+.dg-remote-sf-expand.is-on .dg-icon { transform: rotate(90deg); }
+.dg-remote-sf-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-remote-sf-field { position: relative; flex: 1; min-width: 0; }
+.dg-remote-sf-input {
+  display: block; width: 100%; box-sizing: border-box; height: var(--dg-control-height-small); padding: 0 8px;
+  border: 0; border-radius: var(--dg-input-radius); background: var(--dg-input-bg); color: var(--dg-input-fg);
+  box-shadow: inset 0 0 0 1px var(--dg-input-border); outline: 0; font: inherit; font-size: var(--dg-font-size-medium);
+}
+.dg-remote-sf-input.has-opts { padding-right: calc(72 * var(--dg-u)); }
+.dg-remote-sf-input::placeholder { color: var(--dg-input-placeholder); }
+.dg-remote-sf-input:focus { box-shadow: inset 0 0 0 var(--dg-focus-width) var(--dg-input-focus-border); }
+.dg-remote-sf-input.is-error, .dg-remote-sf-input.is-error:focus { box-shadow: inset 0 0 0 1px var(--dg-input-error-border); }
+.dg-remote-sf-input:disabled { opacity: 0.55; cursor: not-allowed; }
+.dg-remote-sf-opts { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: flex; gap: 2px; }
+.dg-remote-sf-opt {
+  width: calc(20 * var(--dg-u)); height: calc(18 * var(--dg-u)); padding: 0; border-radius: 3px; background: transparent;
+  color: var(--dg-text-secondary); font-family: var(--dg-font-mono); font-size: var(--dg-font-size-small); font-weight: var(--dg-weight-semibold); line-height: 1;
+}
+.dg-remote-sf-opt:hover { background: var(--dg-hover-bg); }
+.dg-remote-sf-opt.is-word { text-decoration: underline; }
+.dg-remote-sf-opt.is-on { background: var(--dg-toolbar-selected-bg); color: var(--dg-toolbar-selected-fg); box-shadow: inset 0 0 0 1px var(--dg-accent-border); }
+.dg-remote-sf-replace { display: flex; align-items: center; gap: var(--dg-space-2); cursor: not-allowed; }
+.dg-remote-sf-replace .dg-iconbtn { pointer-events: none; }
+.dg-remote-sf-label { margin-top: var(--dg-space-2); color: var(--dg-text-secondary); font-size: var(--dg-font-size-small); }
+
+/* ---- summary line of the Search view (fixed height: the results do not move when the text changes) and its buttons */
+.dg-remote-sr-summary {
+  flex: none; display: flex; align-items: center; gap: var(--dg-space-2); height: var(--dg-control-height-small); padding: 0 var(--dg-space-4) 0 var(--dg-space-5);
+  color: var(--dg-text-muted); font-size: var(--dg-font-size-small); border-bottom: 1px solid var(--dg-island-header-border); white-space: nowrap; overflow: hidden;
+}
+.dg-remote-sr-total { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.dg-remote-sr-error { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dg-text-error); }
+
+/* ---- results: file rows (icon, name, folder, count) and one row for each matching line */
+.dg-remote-sr-tree.is-stale { opacity: 0.6; }
+.dg-remote-sr-name { flex: none; font-weight: var(--dg-weight-semibold); }
+.dg-remote-sr-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dg-text-muted); font-size: var(--dg-font-size-small); }
+.dg-remote-sr-count { flex: none; margin-left: auto; padding-right: var(--dg-space-3); }
+.dg-remote-sr-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.dg-remote-sr-ellipsis { color: var(--dg-text-muted); }
+.dg-remote-sr-line { flex: none; padding-right: var(--dg-space-3); color: var(--dg-text-muted); font-size: var(--dg-font-size-small); font-variant-numeric: tabular-nums; }
+.dg-remote-hit { background: var(--dg-find-match-bg); outline: 1px solid var(--dg-find-match-border); border-radius: 2px; }
 
 /* ---- footer */
 .dg-remote-foot { flex: none; display: flex; align-items: center; gap: var(--dg-space-4); height: calc(48 * var(--dg-u)); padding: 0 var(--dg-space-6); border-top: 1px solid var(--dg-island-header-border); }

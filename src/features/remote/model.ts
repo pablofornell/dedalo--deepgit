@@ -222,20 +222,6 @@ export function looksBinary(text: string): boolean {
   return text.slice(0, 8000).includes("\0");
 }
 
-/** The lines of a text, tabs shown as 4 spaces, without the empty line after a last line break. */
-export function previewLines(text: string): string[] {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
-  return lines.map((l) => (l.includes("\t") ? l.replace(/\t/g, "    ") : l));
-}
-
-/** The width of the widest line, in characters (for the horizontal scroll of the preview). */
-export function widestLine(lines: readonly string[]): number {
-  let w = 0;
-  for (const l of lines) if (l.length > w) w = l.length;
-  return w;
-}
-
 /** What a local state means, for tooltips and the preview header. */
 export function localStateText(f: RemoteFile, rev: string): string {
   if (f.localOnly === "added") return `Tracked on this computer, but not in ${rev}`;
@@ -244,4 +230,9 @@ export function localStateText(f: RemoteFile, rev: string): string {
   if (f.entry?.local === "modified") return `Different on this computer than in ${rev}`;
   if (f.entry?.local === "missing") return `In ${rev}, but not on this computer`;
   return `The same on this computer as in ${rev}`;
+}
+
+/** True for the files that the dialog shows as a rendered page by default: .md, .markdown and .mdx. */
+export function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown|mdx)$/i.test(path);
 }

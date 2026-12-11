@@ -55,6 +55,17 @@ describe("settings store", () => {
     expect(settings.dateFormat).toBe("absolute");
   });
 
+  it("puts the file tree of the Remote files dialog at the right by default and validates the side", async () => {
+    const fresh = await load();
+    expect(fresh.settings.remoteTreeSide).toBe("right");
+    fresh.setSetting("remoteTreeSide", "left");
+    expect(storage.get("deepgit.ui.remoteTreeSide")).toBe('"left"');
+    storage.set("deepgit.ui.remoteTreeSide", '"top"');
+    expect((await load()).settings.remoteTreeSide).toBe("right");
+    storage.set("deepgit.ui.remoteTreeSide", '"left"');
+    expect((await load()).settings.remoteTreeSide).toBe("left");
+  });
+
   it("maps the removed ISO date format to the absolute one", async () => {
     storage.set("deepgit.ui.dateFormat", '"iso"');
     const { settings } = await load();
@@ -137,6 +148,17 @@ describe("settings store", () => {
     expect(rootStyle.has("zoom")).toBe(false);
     setSetting("theme", "nonsense" as never);
     expect(settings.theme).toBe("dark");
+  });
+
+  it("diffs are unified by default; a side-by-side choice of an older version is forgotten once, a later one is kept", async () => {
+    storage.set("deepgit.ui.diffMode", '"sideBySide"');
+    let m = await load();
+    expect(m.SETTING_DEFAULTS.diffMode).toBe("unified");
+    expect(m.settings.diffMode).toBe("unified");
+    expect(storage.get("deepgit.ui.migrated.diffModeUnified")).toBe("true");
+    m.setSetting("diffMode", "sideBySide");
+    m = await load();
+    expect(m.settings.diffMode).toBe("sideBySide");
   });
 
   it("drops the stored values of settings that no longer exist (lane colours by repository, repo tint strength)", async () => {

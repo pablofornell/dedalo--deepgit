@@ -6,8 +6,9 @@
 }
 
 /* ---------------------------------------------------------------- filter bar */
-.dg-log-filters { display: flex; align-items: center; gap: 6px; padding: 0 10px 8px; flex: none; overflow-x: auto; scrollbar-width: none; }
-.dg-log-filters::-webkit-scrollbar { display: none; }
+/* The bar clips what does not fit (never scrolls); FilterBar.tsx measures it and drops to the .is-compact layout below, then folds the
+   lowest-priority chips into the "More filters" button (.is-hidden), so nothing is ever cut off in practice. */
+.dg-log-filters { display: flex; align-items: center; gap: 6px; padding: 0 10px 8px; flex: none; overflow: hidden; }
 .dg-log-search { flex: 0 1 var(--dg-log-search-width); min-width: 120px; }
 .dg-log-chip {
   display: inline-flex; align-items: center; gap: 5px; flex: none; height: var(--dg-control-height-small); padding: 0 6px 0 8px; border-radius: calc(var(--dg-control-height-small) / 2);
@@ -29,6 +30,25 @@
   font-size: var(--dg-font-size-medium); color: var(--dg-text-muted);
 }
 .dg-log-clear:hover { background: var(--dg-hover-bg); color: var(--dg-text); }
+.dg-log-chip-dot, .dg-log-chip-count { display: none; }
+
+/* Narrow column, step 1: chips are an icon (an accent dot says "on"), the text box loses its key hint and may get narrower. */
+.dg-log-filters.is-compact .dg-log-search { min-width: calc(96 * var(--dg-u)); }
+.dg-log-filters.is-compact .dg-log-search .dg-kbd-group { display: none; }
+.dg-log-filters.is-compact .dg-log-chip { position: relative; gap: 0; padding: 0 calc(8 * var(--dg-u)); }
+.dg-log-filters.is-compact .dg-log-chip .dg-log-chip-label,
+.dg-log-filters.is-compact .dg-log-chip .dg-log-chip-chev,
+.dg-log-filters.is-compact .dg-log-chip .dg-log-chip-clear { display: none; }
+.dg-log-filters.is-compact .dg-log-chip .dg-log-chip-dot {
+  display: block; position: absolute; top: calc(3 * var(--dg-u)); right: calc(1 * var(--dg-u)); width: calc(6 * var(--dg-u)); height: calc(6 * var(--dg-u));
+  border-radius: 50%; background: var(--dg-accent); box-shadow: 0 0 0 calc(1.5 * var(--dg-u)) var(--dg-island-bg);
+}
+.dg-log-filters.is-compact .dg-log-clear { padding: 0 calc(6 * var(--dg-u)); }
+.dg-log-filters.is-compact .dg-log-clear-label { display: none; }
+/* Step 2+: a chip that moved into "More filters" (its popup opens under that button). The button itself only shows then. */
+.dg-log-chip.is-hidden { display: none; }
+.dg-log-more.is-on { gap: calc(3 * var(--dg-u)); }
+.dg-log-more .dg-log-chip-count { display: inline; font-size: var(--dg-font-size-small); font-weight: var(--dg-weight-semibold); font-variant-numeric: tabular-nums; }
 
 /* ---------------------------------------------------------------- filter popups */
 .dg-log-pop { min-width: 240px; max-width: 380px; padding: var(--dg-menu-padding-y) 0; }

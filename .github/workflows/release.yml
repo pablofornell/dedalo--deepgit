@@ -5,6 +5,7 @@
 # Assets per platform (Tauri bundler):
 #   Windows: DeepGit_<ver>_x64-setup.exe (NSIS installer) and DeepGit_<ver>_x64_en-US.msi
 #   Linux:   .AppImage, .deb, .rpm (built on Ubuntu 22.04 for an older glibc)
+# The body of the release starts with the change log of the version (CHANGELOG.md, see scripts/release-notes.sh).
 # macOS is not supported, so it is not built or tested.
 # The installers are not code-signed: Windows SmartScreen warns at the first start.
 name: Release
@@ -26,8 +27,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The change log of this version: its section of CHANGELOG.md (or the commit subjects since the last tag).
+  notes:
+    name: release notes
+    runs-on: ubuntu-latest
+    outputs:
+      body: ${{ steps.notes.outputs.body }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: notes
+        name: Change log of the version
+        # The tag goes through the environment, never pasted into the script (a ref name can hold shell syntax).
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          body="$(bash scripts/release-notes.sh "$TAG")"
+          printf '%s\n' "$body"
+          delim="NOTES_$(openssl rand -hex 8)"
+          { echo "body<<$delim"; printf '%s\n' "$body"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+
   build:
     name: build (${{ matrix.name }})
+    needs: notes
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +95,12 @@ jobs:
           tagName: ${{ github.event.inputs.tag || github.ref_name }}
           releaseName: "DeepGit ${{ github.event.inputs.tag || github.ref_name }}"
           releaseBody: |
+            ## What's new
+
+            ${{ needs.notes.outputs.body }}
+
+            ---
+
             Download the file for your system:
             - **Windows:** `DeepGit_*_x64-setup.exe` (installer) or the `.msi`.
             - **Linux:** `.AppImage` (any distro: make it executable and run it), `.deb` or `.rpm`. Needs WebKitGTK 4.1.

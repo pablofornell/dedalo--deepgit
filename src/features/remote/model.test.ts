@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Refs, RevTreeFile } from "../../api/types";
 import {
-  buildRemoteTree, defaultRev, formatSize, looksBinary, matchesQuery, previewLines, revOptions, treeCounts, widestLine, type RemoteDir,
+  buildRemoteTree, defaultRev, formatSize, isMarkdownPath, looksBinary, matchesQuery, revOptions, treeCounts, type RemoteDir,
 } from "./model";
 
 const refs = (over: Partial<Refs> = {}): Refs => ({ local: [], remote: [], tags: [], stashes: [], remotes: [], submodules: [], ...over });
@@ -90,10 +90,12 @@ describe("small helpers", () => {
     expect(formatSize(20 * 1024)).toBe("20 KB");
     expect(formatSize(3.25 * 1024 * 1024)).toBe("3.3 MB");
   });
-  it("splits lines, expands tabs and finds binary text", () => {
-    expect(previewLines("a\r\n\tb\n")).toEqual(["a", "    b"]);
-    expect(previewLines("")).toEqual([""]);
-    expect(widestLine(["ab", "abcd"])).toBe(4);
+  it("finds binary text and Markdown files", () => {
+    expect(isMarkdownPath("README.md")).toBe(true);
+    expect(isMarkdownPath("docs/Guide.MARKDOWN")).toBe(true);
+    expect(isMarkdownPath("a/b.mdx")).toBe(true);
+    expect(isMarkdownPath("notes.md.txt")).toBe(false);
+    expect(isMarkdownPath("md")).toBe(false);
     expect(looksBinary("PNG\0data")).toBe(true);
     expect(looksBinary("plain")).toBe(false);
   });

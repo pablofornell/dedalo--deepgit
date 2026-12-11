@@ -8,9 +8,10 @@ use gitcore::{
     clone as gitclone, conflicts as gitconflicts, diff, files as gitfiles, history, image, log,
     ops, refs as gitrefs, status, ApiError, CloneOpts, CloneProgress, CloneResult, CloneTarget,
     CommitDetails, CommitRow, ConflictEntry, ConflictSide, ConflictVersions, DiffSpec, FileDiff,
-    FileHistory, FileImages, FileList, Git, HunkRef, IgnoreBlock, IgnoreFile, IgnoreTarget,
-    InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, Refs, RepoChanged, RepoInfo,
-    RepoSummary, ResetMode, RevTree, StashUntracked, TextFile, WorkingTree, Workspace,
+    FileHistory, FileImages, FileList, Git, GrepQuery, GrepResult, HunkRef, IgnoreBlock,
+    IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project,
+    Refs, RepoChanged, RepoInfo, RepoSummary, ResetMode, RevTree, StashUntracked, TextFile,
+    WorkingTree, Workspace,
 };
 use gitcore::{AuthMode, GitError};
 use tauri::{AppHandle, Emitter, State};
@@ -298,6 +299,21 @@ pub async fn list_files(state: St<'_>, repo_id: String) -> Res<FileList> {
 pub async fn rev_tree(state: St<'_>, repo_id: String, rev: String) -> Res<RevTree> {
     read(&state, &repo_id, move |g, r| {
         gitcore::tree::rev_tree(g, r, &rev)
+    })
+    .await
+}
+
+/// Searches the files of a revision (`git grep` on the commit), like "Search in files": the
+/// matching lines grouped by file, at most 5000.
+#[tauri::command]
+pub async fn rev_grep(
+    state: St<'_>,
+    repo_id: String,
+    rev: String,
+    query: GrepQuery,
+) -> Res<GrepResult> {
+    read(&state, &repo_id, move |g, r| {
+        gitcore::tree::rev_grep(g, r, &rev, &query)
     })
     .await
 }

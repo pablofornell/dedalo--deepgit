@@ -14,7 +14,7 @@
  */
 import type {
   ApiErrorShape, AuthNotice, AuthPrompt, CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, ConflictEntry, ConflictSide, ConflictVersions,
-  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileHistory, FileImages, FileList, RevTree, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
+  ConsoleEntry, DiffSpec, ExpectedOids, FileDiff, FileHistory, FileImages, FileList, GrepQuery, GrepResult, RevTree, IgnoreBlock, IgnoreFile, IgnoreTarget, InitInfo, LogQuery, LogSessionInfo, MergeOpts, OpResult, Project, CommitRow, HunkOpts, RepoChanged, RepoSummary, Refs,
   Identity, IdentityScope, ResetMode, StashUntracked, TextFile, Workspace, WorkingTree,
 } from "./types";
 
@@ -118,6 +118,8 @@ export const lastCommitMessage = (repoId: string) => invoke<string>("last_commit
 export const listFiles = (repoId: string) => invoke<FileList>("list_files", { repoId });
 /** The files of `rev` (for example "origin/main") as a clean clone has them, and how the worktree differs. */
 export const revTree = (repoId: string, rev: string) => invoke<RevTree>("rev_tree", { repoId, rev });
+/** Searches the files of `rev` (the commit, not the disk) like "Search in files": matching lines grouped by file, at most 5000. */
+export const revGrep = (repoId: string, rev: string, query: GrepQuery) => invoke<GrepResult>("rev_grep", { repoId, rev, query });
 /**
  * The commits of the current branch that touched one file, newest first, following renames (`git log --follow`).
  * `limit` 0 is the default page (200, at most 1000); the next page is `skip + entries.length`. A path git does not know has no entries.

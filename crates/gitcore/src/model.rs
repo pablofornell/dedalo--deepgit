@@ -528,6 +528,49 @@ pub struct RevTree {
     pub truncated: bool,
 }
 
+/// Options of a search in the files of a revision (`rev_grep`).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GrepQuery {
+    pub pattern: String,
+    pub case_sensitive: bool,
+    pub whole_word: bool,
+    /// The pattern is a regular expression (else a literal string).
+    pub regex: bool,
+    /// Glob patterns, like VS Code "files to include" (`src/**`, `*.ts`); empty = all.
+    pub include: Vec<String>,
+    /// Glob patterns, like VS Code "files to exclude"; empty = none.
+    pub exclude: Vec<String>,
+}
+
+/// One matching line of a file (`rev_grep`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GrepLine {
+    /// 1-based.
+    pub line: u32,
+    /// The line, cut to 1000 characters, without its line end.
+    pub text: String,
+}
+
+/// The matching lines of one file of the revision.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GrepFile {
+    pub path: String,
+    pub lines: Vec<GrepLine>,
+}
+
+/// What a search in the files of a revision found (`rev_grep`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GrepResult {
+    /// Sorted by path.
+    pub files: Vec<GrepFile>,
+    /// It stopped at the limit (5000 matching lines).
+    pub truncated: bool,
+}
+
 /// The file that `append_ignore_rules` writes: `.gitignore` at the repo root, `.git/info/exclude`
 /// (this repository only, not shared), or git's global excludes file (every repository of this computer).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

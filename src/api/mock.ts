@@ -16,17 +16,18 @@ import {
 } from "./mockData";
 import { buildFileDiff, fileText, toFileChange } from "./mockDiff";
 import { isImagePath } from "./imageFiles";
+import { grepFiles } from "./mockGrep";
 import { mockFileImages } from "./mockImages";
 import { mockSpell } from "./mockSpell";
 import { appendIgnoreBlocks, blockError } from "./ignoreBlocks";
-import { CHANGED_ON_DISK, appendIgnoreLines, fileKey, filePathError, ignorePatternError, isFolder, listFiles, readText, versionOf } from "./mockFiles";
+import { CHANGED_ON_DISK, appendIgnoreLines, fileKey, filePathError, ignorePatternError, isBinary, isFolder, listFiles, readText, versionOf } from "./mockFiles";
 import { uniqueProjectName, validateProjectName } from "./projectName";
 import { validateRefName } from "../features/dialogs/refname";
 import { acceptedTextOf, entryOf, genericConflicts, currentOids, hasStage, isTextConflict, markerLabels, sideStages, versionsOf, worktreeTextOf, type MockConflict } from "./mockConflicts";
 import type {
   CloneOpts, CloneProgress, CloneResult, CloneTarget, CommitDetails, CommitRow, ConflictEntry, ConflictLabels, ConflictVersions, ConsoleEntry, DiffSpec,
   FileChange, FileDiff, FileHistory, FileImages, GraphRow, IgnoreBlock, IgnoreFile, IgnoreTarget, LocalBranch, LogQuery, LogSessionInfo, MergeMode, MergeOpts, OpResult, Project, RefLabel, Refs, RepoChanged, RepoInfo,
-  RepoSummary, ResetMode, Workspace, WorkingTree, RevTree, RevTreeFile, LocalOnlyFile,
+  RepoSummary, ResetMode, Workspace, WorkingTree, RevTree, RevTreeFile, LocalOnlyFile, GrepQuery,
 } from "./types";
 import { ERR_BARE_REPOSITORY, ERR_DEEP_REPOSITORY, ERR_INSIDE_GIT_DIR, ERR_NO_REPOSITORY, type InitInfo } from "./types";
 
@@ -945,6 +946,21 @@ const handlers: Record<string, Handler> = {
     c.git(repo, ["ls-tree", "-r", "-z", "--long", "--full-tree", oid]);
     c.git(repo, ["diff", "--no-color", "--no-ext-diff", "--no-renames", "--ignore-submodules=dirty", "--name-status", "-z", oid, "--"]);
     return revTree(repo, oid);
+  },
+  rev_grep: (a, c) => {
+    const repo = repoOf(a.repoId);
+    const rev = stringArg(a, "rev", "rev_grep").trim();
+    const oid = repo.remotes.get(rev) ?? repo.branches.get(rev) ?? repo.tags.get(rev)?.oid ?? (rev === "HEAD" ? repo.head.oid : repo.byOid.get(rev)?.oid);
+    c.git(repo, ["rev-parse", "-q", "--verify", `${rev}^{commit}`]);
+    if (!oid) fail(`${rev} does not exist in this repository. Fetch, or choose another branch.`);
+    const q = a.query as GrepQuery;
+    if (q.pattern !== "") c.git(repo, ["grep", "-n", "-I", "--null", "--no-color", ...(q.caseSensitive ? [] : ["-i"]), ...(q.wholeWord ? ["-w"] : []), q.regex ? "-P" : "-F", "-e", q.pattern, oid, "--"]);
+    // the files of the revision with the text `file_content` gives them; a picture is binary
+    const files = revTree(repo, oid).files
+      .filter((f) => f.kind === "file" && !(isImagePath(f.path) && !f.path.toLowerCase().endsWith(".svg")))
+      .map((f) => [f.path, fileText(f.path, oid)] as const)
+      .filter(([, text]) => !isBinary(text));
+    return grepFiles(files, q);
   },
   file_history: (a, c) => {
     const repo = repoOf(a.repoId);

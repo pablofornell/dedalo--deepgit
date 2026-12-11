@@ -54,10 +54,16 @@ impl Spell {
 
     fn lookup(&self, word: &str) -> SpellResult {
         let Some(word) = checkable(word) else {
-            return SpellResult { correct: true, suggestions: Vec::new() };
+            return SpellResult {
+                correct: true,
+                suggestions: Vec::new(),
+            };
         };
         if self.dicts.iter().any(|d| d.check(&word)) {
-            return SpellResult { correct: true, suggestions: Vec::new() };
+            return SpellResult {
+                correct: true,
+                suggestions: Vec::new(),
+            };
         }
         let lists: Vec<Vec<String>> = self
             .dicts
@@ -68,7 +74,10 @@ impl Spell {
                 out
             })
             .collect();
-        SpellResult { correct: false, suggestions: interleave(&lists, MAX_SUGGESTIONS) }
+        SpellResult {
+            correct: false,
+            suggestions: interleave(&lists, MAX_SUGGESTIONS),
+        }
     }
 }
 
@@ -112,7 +121,11 @@ struct Cache {
     reaper: bool,
 }
 
-static CACHE: Mutex<Cache> = Mutex::new(Cache { spell: None, last_used: None, reaper: false });
+static CACHE: Mutex<Cache> = Mutex::new(Cache {
+    spell: None,
+    last_used: None,
+    reaper: false,
+});
 
 fn cache() -> std::sync::MutexGuard<'static, Cache> {
     CACHE.lock().unwrap_or_else(|e| e.into_inner())
@@ -122,7 +135,10 @@ fn cache() -> std::sync::MutexGuard<'static, Cache> {
 fn acquire() -> Arc<Spell> {
     let mut c = cache();
     c.last_used = Some(Instant::now());
-    let spell = c.spell.get_or_insert_with(|| Arc::new(Spell::load())).clone();
+    let spell = c
+        .spell
+        .get_or_insert_with(|| Arc::new(Spell::load()))
+        .clone();
     if !c.reaper {
         c.reaper = true;
         tauri::async_runtime::spawn(reap());
@@ -151,7 +167,10 @@ async fn reap() {
 /// Checks one word and, when it is misspelled in every bundled language, suggests replacements.
 pub fn check(word: &str) -> SpellResult {
     if checkable(word).is_none() {
-        return SpellResult { correct: true, suggestions: Vec::new() };
+        return SpellResult {
+            correct: true,
+            suggestions: Vec::new(),
+        };
     }
     acquire().lookup(word)
 }
@@ -172,7 +191,15 @@ mod tests {
     #[test]
     fn accepts_english_and_spanish_words() {
         let s = spell();
-        for w in ["commit", "Branch", "don't", "don\u{2019}t", "canci\u{f3}n", "gracias", "HELLO"] {
+        for w in [
+            "commit",
+            "Branch",
+            "don't",
+            "don\u{2019}t",
+            "canci\u{f3}n",
+            "gracias",
+            "HELLO",
+        ] {
             assert!(s.lookup(w).correct, "{w} should be correct");
         }
     }
@@ -181,18 +208,33 @@ mod tests {
     fn suggests_for_a_misspelled_word() {
         let r = spell().lookup("recieve");
         assert!(!r.correct);
-        assert!(r.suggestions.contains(&"receive".to_string()), "{:?}", r.suggestions);
+        assert!(
+            r.suggestions.contains(&"receive".to_string()),
+            "{:?}",
+            r.suggestions
+        );
         assert!(r.suggestions.len() <= MAX_SUGGESTIONS);
         let r = spell().lookup("cancion");
         assert!(!r.correct);
-        assert!(r.suggestions.iter().any(|s| s == "canci\u{f3}n"), "{:?}", r.suggestions);
+        assert!(
+            r.suggestions.iter().any(|s| s == "canci\u{f3}n"),
+            "{:?}",
+            r.suggestions
+        );
     }
 
     #[test]
     fn text_that_is_not_a_word_is_left_alone() {
         let s = spell();
         for w in ["", "   ", "v1.2", "a1b2c3", "1234", "----", &"x".repeat(80)] {
-            assert_eq!(s.lookup(w), SpellResult { correct: true, suggestions: vec![] }, "{w:?}");
+            assert_eq!(
+                s.lookup(w),
+                SpellResult {
+                    correct: true,
+                    suggestions: vec![]
+                },
+                "{w:?}"
+            );
         }
     }
 

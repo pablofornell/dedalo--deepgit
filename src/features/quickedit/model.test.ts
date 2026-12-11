@@ -31,7 +31,7 @@ describe("languageLabel", () => {
   });
 
   it("falls back to plain text", () => {
-    expect(languageLabel(".gitignore")).toBe("Plain text");
+    expect(languageLabel(".gitignore")).toBe("Ignore / attributes");
     expect(languageLabel("notes.txt")).toBe("Plain text");
   });
 

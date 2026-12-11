@@ -37,7 +37,7 @@ describe("languageFor by file name", () => {
   });
   it("editorLanguageFor falls back to the generic scanner", () => {
     expect(editorLanguageFor("notes.txt")).toBe("text");
-    expect(editorLanguageFor(".gitignore")).toBe("text");
+    expect(editorLanguageFor(".gitignore")).toBe("ignore");
     expect(editorLanguageFor("LICENSE")).toBe("text");
     expect(editorLanguageFor("application.properties")).toBe("properties");
   });
@@ -198,5 +198,91 @@ describe("tokenize: every language", () => {
         }
       }
     }
+  });
+});
+
+describe("languageFor: more languages and file names", () => {
+  it("maps languages by extension", () => {
+    const cases: [string, Lang][] = [
+      ["a.dart", "dart"], ["a.scala", "scala"], ["a.sc", "scala"], ["build.sbt", "scala"], ["a.r", "r"], ["a.R", "r"], ["a.Rmd", "md"], ["a.pl", "perl"],
+      ["a.pm", "perl"], ["a.t", "perl"], ["a.hs", "haskell"], ["a.lhs", "haskell"], ["a.ex", "elixir"], ["a.exs", "elixir"], ["a.erl", "erlang"],
+      ["a.hrl", "erlang"], ["a.clj", "lisp"], ["a.cljs", "lisp"], ["a.cljc", "lisp"], ["a.edn", "lisp"], ["a.ml", "ocaml"], ["a.mli", "ocaml"],
+      ["a.fs", "fsharp"], ["a.fsi", "fsharp"], ["a.fsx", "fsharp"], ["a.jl", "julia"], ["a.zig", "zig"], ["a.nim", "nim"], ["a.cr", "crystal"],
+      ["a.vb", "vb"], ["a.vbs", "vb"], ["a.bas", "vb"], ["a.m", "objc"], ["a.mm", "objc"], ["a.f", "fortran"], ["a.f90", "fortran"], ["a.f95", "fortran"],
+      ["a.pas", "pascal"], ["a.pp", "pascal"], ["a.dpr", "pascal"], ["a.asm", "asm"], ["a.s", "asm"], ["a.S", "asm"], ["a.v", "verilog"],
+      ["a.sv", "verilog"], ["a.svh", "verilog"], ["a.vhd", "vhdl"], ["a.vhdl", "vhdl"], ["a.sol", "sol"], ["a.proto", "proto"], ["a.graphql", "graphql"],
+      ["a.gql", "graphql"], ["schema.prisma", "prisma"], ["flake.nix", "nix"], ["a.cmake", "cmake"], ["a.bzl", "py"], ["a.tex", "tex"], ["a.sty", "tex"],
+      ["a.cls", "tex"], ["refs.bib", "tex"], ["a.rst", "rst"], ["a.adoc", "adoc"], ["a.org", "org"], ["a.diff", "diff"], ["a.patch", "diff"],
+      ["a.csv", "csv"], ["a.tsv", "tsv"], ["server.log", "log"], ["a.vim", "vim"], ["a.lisp", "lisp"], ["init.el", "lisp"], ["a.scm", "lisp"],
+      ["a.rkt", "lisp"], ["a.tcl", "tcl"], ["a.awk", "awk"], ["a.cabal", "cabal"], ["a.jsonnet", "jsonnet"], ["a.libsonnet", "jsonnet"],
+    ];
+    for (const [path, lang] of cases) expect(languageFor(path), path).toBe(lang);
+  });
+  it("maps dialects to the language they look like", () => {
+    const cases: [string, Lang][] = [
+      ["a.j2", "html"], ["a.jinja", "html"], ["a.twig", "html"], ["a.liquid", "html"], ["a.styl", "scss"], ["a.pcss", "css"], ["a.psql", "sql"],
+      ["a.pgsql", "sql"], ["a.mysql", "sql"], ["a.plsql", "sql"], ["a.glsl", "glsl"], ["a.vert", "glsl"], ["a.frag", "glsl"], ["a.hlsl", "glsl"],
+      ["a.wgsl", "glsl"], ["a.cu", "cpp"], ["a.cuh", "cpp"], ["a.jsonl", "json"], ["a.ndjson", "json"], ["a.ipynb", "json"], ["a.har", "json"],
+      ["a.code-workspace", "json"], [".jshintrc", "json"], ["a.mk", "make"], ["a.fish", "sh"],
+    ];
+    for (const [path, lang] of cases) expect(languageFor(path), path).toBe(lang);
+  });
+  it("maps build and config files by name", () => {
+    const cases: [string, Lang][] = [
+      ["CMakeLists.txt", "cmake"], ["sub/CMakeLists.txt", "cmake"], ["BUILD", "py"], ["BUILD.bazel", "py"], ["WORKSPACE", "py"], ["meson.build", "py"],
+      ["GNUmakefile", "make"], ["Makefile.am", "make"], ["justfile", "make"], ["Justfile", "make"], ["Earthfile", "docker"], ["Procfile", "ini"],
+      [".vimrc", "vim"], ["nginx.conf", "conf"], ["conf/httpd.conf", "conf"], [".htaccess", "conf"], ["Caddyfile", "conf"], ["requirements.txt", "pip"],
+      ["requirements-dev.txt", "pip"], ["constraints.txt", "pip"], ["requirements.in", "pip"], [".dockerignore", "ignore"], [".npmignore", "ignore"],
+      [".prettierignore", "ignore"], [".eslintignore", "ignore"], [".gitattributes", "ignore"], ["CODEOWNERS", "ignore"], [".github/CODEOWNERS", "ignore"],
+      [".clang-format", "yaml"], [".yamllint", "yaml"], [".cargo/config", "toml"], ["poetry.lock", "toml"], [".coveragerc", "ini"], [".envrc", "sh"],
+      ["Vagrantfile", "ruby"], ["Gemfile", "ruby"], ["Cargo.lock", "toml"],
+    ];
+    for (const [path, lang] of cases) expect(languageFor(path), path).toBe(lang);
+  });
+  it("keeps the plain text fallback for text files and names it does not know", () => {
+    expect(languageFor("notes.txt")).toBeNull();
+    expect(languageFor("README")).toBeNull();
+    expect(languageFor("LICENSE")).toBeNull();
+    expect(languageFor("src/config")).toBeNull();
+    expect(languageFor(".gitignore")).toBe("ignore");
+    expect(editorLanguageFor("sub/.gitignore")).toBe("ignore");
+    expect(editorLanguageFor("docs/readme.txt")).toBe("text");
+    expect(editorLanguageFor("notes/todo.org")).toBe("org");
+  });
+  it("a path with directories is judged by its last part", () => {
+    expect(languageFor("some.dir/build/CMakeLists.txt")).toBe("cmake");
+    expect(languageFor("a/b.c/Procfile")).toBe("ini");
+  });
+});
+
+describe("tokenize: every new language keeps its tokens ordered and inside the line", () => {
+  const langs: Lang[] = [
+    "dart", "scala", "r", "perl", "haskell", "elixir", "erlang", "ocaml", "fsharp", "julia", "zig", "nim", "crystal", "vb", "objc", "fortran", "pascal",
+    "verilog", "vhdl", "sol", "proto", "graphql", "prisma", "nix", "cmake", "vim", "tcl", "awk", "cabal", "jsonnet", "glsl", "lisp", "asm", "tex", "rst",
+    "adoc", "org", "diff", "csv", "tsv", "log", "conf", "pip", "ignore",
+  ];
+  const lines = [
+    'a = "x" # c', "<a href='x'>1</a>", "key: value // c", "[sec]", "FROM a AS b", "\tgcc $@ $(X)", "const x = foo.bar(1, 'a') /* c */;", "- [l](u) **b** `c`",
+    "%A% 12 0x1F", "  ", "é ñ 日本語 = 1", "\"unclosed (* { /* #| $ \\", "(defn f [x] ; c", "@@ -1 +1 @@", ",,\"a,,\"\"b\",", "2024-01-02 10:11:12 ERROR [x] y=1 \"z",
+    "\\begin{a}$x \\% 1 % c", "mov eax, [ebx+4] ; c", "== H ==", "a:b:c:d", "{{ {x} } }", "'", "\"", "\\", "$", "`", "#", "%", "@", ":", "<", "-", "=",
+  ];
+  it("on awkward lines", () => {
+    for (const lang of langs) {
+      for (const l of lines) {
+        let prev = 0;
+        for (const t of tokenize(lang, l)) {
+          expect(t.start, `${lang}: ${l}`).toBeGreaterThanOrEqual(prev);
+          expect(t.end, `${lang}: ${l}`).toBeGreaterThan(t.start);
+          expect(t.end, `${lang}: ${l}`).toBeLessThanOrEqual(l.length);
+          prev = t.end;
+        }
+      }
+    }
+  });
+  it("stays fast on long lines and on repeated delimiters", () => {
+    const nasty = ['"a'.repeat(700), "(".repeat(1400), "[".repeat(700) + "x", "a,".repeat(700), "\\a{".repeat(450), "-".repeat(1400) + "x", "0".repeat(1400) + "h", "'".repeat(1400)];
+    const t0 = Date.now();
+    for (const lang of langs) for (const l of nasty) tokenize(lang, l);
+    expect(Date.now() - t0).toBeLessThan(3000);
   });
 });
