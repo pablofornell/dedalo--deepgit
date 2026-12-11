@@ -1027,6 +1027,19 @@ pub async fn spell_suggest(word: String) -> Res<crate::spell::SpellResult> {
     blocking(move || Ok(crate::spell::check(&word))).await
 }
 
+// ------------------------------------------------------------------ file manager
+
+/// Opens a folder of an open project (its root, a repository, a folder of the sidebar) in the file
+/// manager of the system: Explorer, Finder, or the default one of the Linux desktop.
+#[tauri::command]
+pub async fn open_folder(app: AppHandle, state: St<'_>, path: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let folder = crate::state::folder_in_workspace(&state.workspace_snapshot(), &path)?;
+    app.opener()
+        .open_path(folder.to_string_lossy(), None::<&str>)
+        .map_err(|e| api_error(format!("Could not open the file manager: {e}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

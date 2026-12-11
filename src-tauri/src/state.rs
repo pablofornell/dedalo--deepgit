@@ -487,6 +487,35 @@ impl AppState {
     }
 }
 
+/// Checks that `path` is a folder the user opened in DeepGit: the folder of a project, one of its
+/// repositories, or a folder inside a project. The app opens nothing else in the file manager, so
+/// a path from the webview cannot open an arbitrary location. Returns the path as given (not the
+/// canonical one: on Windows that has the `\\?\` prefix, which Explorer does not take).
+pub fn folder_in_workspace(ws: &Workspace, path: &str) -> Result<PathBuf, ApiError> {
+    let given = PathBuf::from(path);
+    let real = given
+        .canonicalize()
+        .map_err(|e| api_error(format!("The folder {path} is not available: {e}")))?;
+    if !real.is_dir() {
+        return Err(api_error(format!("{path} is not a folder")));
+    }
+    let roots = ws
+        .projects
+        .iter()
+        .flat_map(|p| {
+            std::iter::once(p.path.as_str()).chain(p.repos.iter().map(|r| r.path.as_str()))
+        })
+        .filter_map(|root| Path::new(root).canonicalize().ok());
+    for root in roots {
+        if real.starts_with(&root) {
+            return Ok(given);
+        }
+    }
+    Err(api_error(format!(
+        "{path} is not a folder of an open project"
+    )))
+}
+
 /// Removes and reports a remembered early cancel of `id` (stale ones do not count).
 fn take_early_cancel(early: &mut HashMap<String, Instant>, id: &str, now: Instant) -> bool {
     early
@@ -1184,5 +1213,39 @@ mod tests {
         }
         let shown = st.set_active_project(&added.id).unwrap();
         assert_eq!(shown.repos.len(), 1, "{:?}", shown.repos);
+    }
+
+    #[test]
+    fn only_folders_of_open_projects_open_in_the_file_manager() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("proj");
+        let repo = dir.path().join("elsewhere").join("api");
+        let inner = root.join("services");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(root.join("file.txt"), "x").unwrap();
+        let s = |p: &Path| p.to_string_lossy().into_owned();
+        let ws = Workspace {
+            projects: vec![Project {
+                id: "p".into(),
+                name: "proj".into(),
+                path: s(&root),
+                repos: vec![RepoInfo {
+                    id: "r".into(),
+                    name: "api".into(),
+                    path: s(&repo),
+                }],
+            }],
+            ..Default::default()
+        };
+        // the project folder, a folder inside it and a repository outside it
+        assert_eq!(folder_in_workspace(&ws, &s(&root)).unwrap(), root);
+        assert_eq!(folder_in_workspace(&ws, &s(&inner)).unwrap(), inner);
+        assert_eq!(folder_in_workspace(&ws, &s(&repo)).unwrap(), repo);
+        // a folder of no project, `..` out of a project, a file and a missing folder
+        assert!(folder_in_workspace(&ws, &s(dir.path())).is_err());
+        assert!(folder_in_workspace(&ws, &s(&root.join(".."))).is_err());
+        assert!(folder_in_workspace(&ws, &s(&root.join("file.txt"))).is_err());
+        assert!(folder_in_workspace(&ws, &s(&root.join("gone"))).is_err());
     }
 }

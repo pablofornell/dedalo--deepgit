@@ -9,6 +9,7 @@ import { openBottomTool, toggleBottomTool, toggleSidebar } from "./layout";
 import { register } from "./keymap";
 import { inTextField, navBack, navForward } from "./navigation";
 import { detailsCommit, detailsTab, mainTab, selectedFile, setDetailsTab, setMainTab } from "./selection";
+import { openInLabel } from "./fileManager";
 import { toggleTheme } from "./settings";
 import { activeProject, focusedRepo, projectRepos, refreshSummaries } from "./workspace";
 
@@ -64,6 +65,7 @@ export function registerGlobalShortcuts(): void {
     const r = focusedRepo();
     if (r) void actions.stashSave([r.id]);
   }, g("Stash changes"));
+  register("repo.openFolder", "Ctrl+Alt+O", actions.openFocusedFolder, g(`${openInLabel()} (focused repository)`));
   register("view.refresh", "Ctrl+R", () => {
     for (const r of projectRepos()) notifyRepoChanged(r.id);
     void refreshSummaries();

@@ -162,6 +162,7 @@ pub fn run() {
             commands::identity_get,
             commands::identity_set,
             commands::spell_suggest,
+            commands::open_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building DeepGit")

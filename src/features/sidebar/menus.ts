@@ -2,6 +2,7 @@
 import { copyText, osPath, plural, type MenuItem } from "../../components/ui";
 import * as actions from "../../state/actions";
 import { branchColumn } from "../../state/branchTable";
+import { openInLabel } from "../../state/fileManager";
 import { setChangesRepoId, setMainTab } from "../../state/selection";
 import { isRepoFilterActive, projectRepos, repoById, selectAllRepos, selectOnlyRepo, selectedRepoIds, summary, toggleRepo } from "../../state/workspace";
 import { allHidden, hideFolder, showOnly, wouldHideAll } from "./folders";
@@ -41,6 +42,7 @@ function folderMenu(n: Node<"folder">, ops: FolderOps): MenuItem[] {
     { label: "Expand all", icon: "expand", onSelect: () => ops.setAll(n, true) },
     { label: "Collapse all", icon: "collapse", onSelect: () => ops.setAll(n, false) },
     { separator: true },
+    { label: openInLabel(), icon: "folderOpen", disabled: !first, onSelect: () => first && void actions.openFolder(folderAbsPath(n.path, first)) },
     { label: "Copy path", icon: "copy", disabled: !first, onSelect: () => first && void copyText(osPath(folderAbsPath(n.path, first))) },
   ];
 }
@@ -78,6 +80,7 @@ function repoMenu(n: Node<"repo">): MenuItem[] {
     { label: "Browse remote files…", icon: "remote", onSelect: () => void actions.remoteFiles(id) },
     { label: "Gitignore templates…", icon: "list", onSelect: () => void actions.openIgnoreTemplates(id) },
     { separator: true },
+    { label: openInLabel(), icon: "folderOpen", disabled: !repo, onSelect: () => repo && void actions.openFolder(repo.path) },
     { label: "Copy path", icon: "copy", onSelect: () => void copyText(osPath(repo?.path ?? "")) },
   );
   return items;

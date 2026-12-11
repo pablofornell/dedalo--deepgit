@@ -823,6 +823,14 @@ const handlers: Record<string, Handler> = {
     return structuredClone(p);
   },
 
+  // the browser has no file manager: the call only checks that the folder belongs to a project, like the backend
+  open_folder: (a) => {
+    const path = stringArg(a, "path", "open_folder");
+    const roots = workspace.projects.flatMap((p) => [p.path, ...p.repos.map((r) => r.path)]);
+    if (!roots.some((r) => path === r || path.startsWith(r + "/"))) fail(`${path} is not a folder of an open project`);
+    return null;
+  },
+
   // ---- log
   log_open: (a, c) => {
     const q = a.query as LogQuery;

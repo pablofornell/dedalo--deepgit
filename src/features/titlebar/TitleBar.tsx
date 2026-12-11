@@ -13,7 +13,8 @@ import { bottomTool, toggleBottomTool } from "../../state/layout";
 import { showDialog } from "../../state/dialogs";
 import { keysFor, runBinding, shortcutLabel } from "../../state/keymap";
 import { settings, setSetting, type ThemePref } from "../../state/settings";
-import { focusedRepo, projectRepos, projectTotals, summary } from "../../state/workspace";
+import { folderToOpen, openInLabel } from "../../state/fileManager";
+import { activeProject, focusedRepo, projectRepos, projectTotals, summary } from "../../state/workspace";
 import { BranchWidget } from "./BranchWidget";
 import { ProjectSwitcher } from "./ProjectSwitcher";
 import "./titlebar.css";
@@ -43,6 +44,9 @@ export function TitleBar(): JSX.Element {
     if (t.ahead === 0) return "Push\nNothing to push";
     return [`Push ${plural(t.ahead, "commit")}`, ...perRepoLines((id) => summary(id)?.ahead ?? 0, "↑")].join("\n");
   });
+
+  /** The folder the "Open in file manager" button opens: the focused repository, else the project folder. */
+  const folderTip = createMemo(() => folderToOpen(focusedRepo(), activeProject()));
 
   const pull = () => {
     const ids = projectRepos().filter((r) => (summary(r.id)?.behind ?? 0) > 0).map((r) => r.id);
@@ -134,6 +138,18 @@ export function TitleBar(): JSX.Element {
           <Show when={projectTotals().ahead > 0}>
             <span class="dg-titlebar-n">{projectTotals().ahead}</span>
           </Show>
+        </button>
+        <span class="dg-titlebar-sep" />
+        <button
+          type="button"
+          class="dg-titlebar-btn"
+          aria-label={folderTip() ? `${openInLabel()}: ${folderTip()!.name}` : openInLabel()}
+          disabled={!folderTip()}
+          data-tip={folderTip() ? `${openInLabel()}: ${folderTip()!.name}\n${folderTip()!.path}` : openInLabel()}
+          data-tip-shortcut={shortcutLabel("repo.openFolder")}
+          onClick={actions.openFocusedFolder}
+        >
+          <Icon name="folderOpen" />
         </button>
       </div>
 

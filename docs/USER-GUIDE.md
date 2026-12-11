@@ -122,6 +122,7 @@ A name that is too long for its place ends in "…": repository and branch names
 - **Pull** (`Ctrl+Shift+T` for the focused repository) shows the number of incoming commits. The button pulls the repositories that are behind. When no repository is behind, it pulls all of them.
 - **Push** (`Ctrl+Shift+K` for the focused repository) shows the number of outgoing commits. The button opens the push dialog for the repositories that are ahead.
 - Hover over Pull or Push to see the count for each repository.
+- **Open in file manager** (the folder button next to Push, `Ctrl+Alt+O`) opens the folder of the focused repository in the file manager of the system: Explorer on Windows, Finder on macOS, the default file manager on Linux. The label says **Open in Explorer** or **Open in Finder** on those systems. Hover over the button to see the folder. In a project with no repository, it opens the project folder.
 - The **Notifications** button lists the last 12 messages of the session.
 
 ### Focused repository
@@ -490,6 +491,7 @@ Actions in the tree:
 - Press `F2` to rename the selected branch.
 - Press `Delete` to delete the selected branch, delete the selected tag or drop the selected stash. DeepGit asks first.
 - **Right-click** any item for its menu.
+- To open a folder in the file manager of the system, right-click a repository, a folder or the project card and choose **Open in file manager** (**Open in Explorer** on Windows, **Open in Finder** on macOS). The project menu (**⋯** in the sidebar header) has the same item for the project folder.
 
 The menu of a local branch has these items. Each item names the branches it acts on.
 
@@ -961,6 +963,7 @@ While a menu, popup or dialog is open, most shortcuts do not work.
 | `Ctrl+Shift+K` | Push the focused repository |
 | `Ctrl+Alt+N` | New branch (focused repository, from HEAD) |
 | `Ctrl+Alt+Z` | Stash changes (focused repository) |
+| `Ctrl+Alt+O` | Open the focused repository in the file manager |
 | `Alt+←` `Alt+→`, or the mouse back / forward buttons | Go back or forward (see below) |
 | `Ctrl+R` | Force a reload (changes are normally detected automatically) |
 | `Ctrl+Alt+S` or `Ctrl+,` | Settings |

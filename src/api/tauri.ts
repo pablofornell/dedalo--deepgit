@@ -78,6 +78,8 @@ export const projectRescan = (projectId: string) => invoke<Project>("project_res
 export const projectSetActive = (projectId: string) => invoke<Project>("project_set_active", { projectId });
 /** Renames a project (trimmed; refused: empty, over 80 characters, control characters, another project's name). The id stays. */
 export const projectRename = (projectId: string, name: string) => invoke<Project>("project_rename", { projectId, name });
+/** Opens a folder of an open project in the file manager of the system (the backend refuses any other path). */
+export const openFolder = (path: string) => invoke<void>("open_folder", { path });
 export const repoSummaries = (repoIds: string[]) => invoke<RepoSummary[]>("repo_summaries", { repoIds });
 
 // ---------------------------------------------------------------- 5.2 log sessions

@@ -104,7 +104,7 @@ export function actionExists(key: string): boolean {
 
 const ICON_BY_BINDING: Record<string, IconName> = {
   "git.fetchAll": "fetch", "git.pull": "pull", "git.pullAll": "pull", "git.push": "push", "git.newBranch": "newBranch",
-  "git.stash": "stashPush", "view.refresh": "refresh", "settings.open": "gear", "tool.sidebar": "project",
+  "git.stash": "stashPush", "repo.openFolder": "folderOpen", "view.refresh": "refresh", "settings.open": "gear", "tool.sidebar": "project",
   "tool.changes": "changes", "tool.matrix": "matrix", "tool.console": "console", "tool.diff": "sideBySide", "tool.closeBottom": "close",
 };
 const ICON_BY_GROUP: Record<string, IconName> = { Log: "log", Diff: "sideBySide", "Tool windows": "console", Global: "arrowRight" };

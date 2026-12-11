@@ -27,6 +27,7 @@ import { renamingAfterSwitch } from "./rename";
 import { findMatch } from "./repoFilter";
 import { ancestorIds, buildTree, expandableIds, filterTree, folderIds, ids, repoDot, stateLabel, worstDot, type SidebarNode } from "./nodes";
 import { cssPx } from "../../state/metrics";
+import { openInLabel } from "../../state/fileManager";
 import * as api from "../../api/tauri";
 import "./sidebar.css";
 
@@ -358,6 +359,8 @@ export function Sidebar(): JSX.Element {
     return [
       { label: "Rename project…", icon: "rename", shortcut: "F2", onSelect: startRename },
       { label: "Rescan project", icon: "refresh", onSelect: () => void rescanProjectNotify(p.id) },
+      { separator: true },
+      { label: openInLabel(), icon: "folderOpen", onSelect: () => void actions.openFolder(p.path) },
     ];
   };
 
@@ -369,6 +372,7 @@ export function Sidebar(): JSX.Element {
       { label: "Show all repositories in the log", icon: "eye", disabled: !isRepoFilterActive(), onSelect: selectAllRepos },
       { separator: true },
       { label: "Rescan project", icon: "refresh", disabled: !p, onSelect: () => p && void rescanProjectNotify(p.id) },
+      { label: openInLabel(), icon: "folderOpen", disabled: !p, onSelect: () => p && void actions.openFolder(p.path) },
       { separator: true },
       { label: "Hide sidebar", shortcut: shortcutLabel("tool.sidebar"), onSelect: () => setSidebarVisible(false) },
     ];

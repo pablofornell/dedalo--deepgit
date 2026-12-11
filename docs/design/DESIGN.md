@@ -975,6 +975,7 @@ Windows/Linux keys. On macOS, `Ctrl` becomes `Cmd` and `Alt` becomes `Option`.
 | Global | `Ctrl+Shift+K` | Push |
 | Global | `Ctrl+Alt+N` | New branch |
 | Global | `Ctrl+Alt+Z` | Stash changes |
+| Global | `Ctrl+Alt+O` | Open the focused repo in the file manager |
 | Global | `Ctrl+R` | Refresh |
 | Global | `Ctrl+Alt+S` | Settings |
 | Global | `Ctrl+,` | Settings (alias) |

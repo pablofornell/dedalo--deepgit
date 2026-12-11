@@ -20,7 +20,7 @@ import { ApiError, toApiError } from "../api/tauri";
 import * as api from "../api/tauri";
 import { isMissingIdentityError } from "../api/identityRules";
 import type { CloneOpts, CloneProgress, CloneResult, ConflictSide, ExpectedOids, HunkOpts, IgnoreTarget, OpResult } from "../api/types";
-import { joinNames, plural, toast, type ToastAction } from "../components/ui";
+import { joinNames, osPath, plural, toast, type ToastAction } from "../components/ui";
 import { beginActivity } from "./activity";
 import { dismissAutoFetchFor } from "./alerts";
 import { confirmAction, showDialog, type PushResult, type StashFiles } from "./dialogs";
@@ -31,7 +31,8 @@ import { beginRepoOp } from "./repoBusy";
 import { remoteCounterpart, splitRemoteRef } from "./remoteRefs";
 import { cachedRefs, ensureRefs, hasLocalBranch, hasRemoteBranch, refreshRefs } from "./refs";
 import { setChangesRepoId, setMainTab } from "./selection";
-import { activeProject, adoptClonedProject, projectRepos, refreshSummaries, renameProject as saveProjectName, repoById, summary, workspace } from "./workspace";
+import { folderToOpen } from "./fileManager";
+import { activeProject, adoptClonedProject, focusedRepo, projectRepos, refreshSummaries, renameProject as saveProjectName, repoById, summary, workspace } from "./workspace";
 
 // ---------------------------------------------------------------- result type
 
@@ -1042,6 +1043,26 @@ export async function fileHistory(repoId: string, path?: string): Promise<void> 
 export async function remoteFiles(repoId: string, rev?: string): Promise<void> {
   if (!repoById(repoId)) return;
   await showDialog("remoteFiles", rev ? { repoId, rev } : { repoId });
+}
+
+/**
+ * Opens a folder of the project (a repository, the project root, a folder of the sidebar) in the file manager of the
+ * system. Only a failure shows a toast: the file manager window is the feedback.
+ */
+export async function openFolder(path: string): Promise<void> {
+  if (!path) return;
+  try {
+    await api.openFolder(osPath(path));
+  } catch (e) {
+    const err = toApiError(e);
+    toast({ kind: "error", title: "Could not open the folder", body: err.message });
+  }
+}
+
+/** Opens the focused repository (else the project folder) in the file manager: the title bar button and Ctrl+Alt+O. */
+export function openFocusedFolder(): void {
+  const target = folderToOpen(focusedRepo(), activeProject());
+  if (target) void openFolder(target.path);
 }
 
 /** Renames a project (dialog "renameProject"; the active project when no id is given). The sidebar card renames in place instead. */
