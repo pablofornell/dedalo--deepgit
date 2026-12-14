@@ -8,7 +8,8 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [solid()],
+  // the start banner (`splash.html`) shows the version before any script runs
+  plugins: [solid(), { name: "app-version", transformIndexHtml: (html) => html.replace("%APP_VERSION%", pkg.version) }],
   // shown in the About dialog (`features/dialogs/aboutInfo.ts`)
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
@@ -25,5 +26,6 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    rollupOptions: { input: ["index.html", "splash.html"] },
   },
 });

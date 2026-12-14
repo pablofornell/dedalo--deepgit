@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <!-- The banner while the desktop app starts (src-tauri/src/splash.rs, docs/design/DESIGN.md 2.5). It must paint at once:
+       the style, the name and the mark need no script. Only the graph does. All measures follow the width of the window.
+       It is dark in both themes, as the app icon is. -->
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>DeepGit</title>
+    <style>
+      @font-face {
+        font-family: "Inter";
+        src: url("/src/theme/fonts/Inter-Medium.ttf") format("truetype");
+        font-weight: 500;
+        font-display: block;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #191a1c;
+        color: #9da0a8;
+        cursor: default;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      body { font: 500 1.4vw/1 "Inter", system-ui, "Segoe UI", sans-serif; }
+      #graph { position: absolute; inset: 0; width: 100%; height: 100%; }
+      /* An edge, so that the window does not melt into a dark desktop. */
+      body::after { content: ""; position: absolute; inset: 0; border: 1px solid #ffffff1a; pointer-events: none; }
+      .brand { position: absolute; left: 3vw; bottom: 6.4vw; display: flex; align-items: flex-start; gap: 1.4vw; margin: 0; }
+      .mark { width: 11.6vw; height: 11.6vw; animation: show 0.4s both; }
+      /* The name comes up from behind an edge. */
+      .name { width: 43vw; margin-top: 1.5vw; overflow: hidden; }
+      .name svg { display: block; width: 100%; animation: rise 0.6s 0.05s cubic-bezier(0.16, 1, 0.3, 1) both; }
+      p { position: absolute; bottom: 2.9vw; left: 3.9vw; margin: 0; animation: show 0.3s 0.35s both; }
+      .version { right: 3.4vw; left: auto; font-variant-numeric: tabular-nums; }
+      @keyframes rise { from { transform: translateY(102%); } }
+      @keyframes show { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) {
+        .mark, .name svg, p { animation: none; }
+      }
+    </style>
+    <script type="module" src="/src/splash/main.ts"></script>
+  </head>
+  <body>
+    <canvas id="graph" aria-hidden="true"></canvas>
+    <h1 class="brand">
+      <img class="mark" src="/src-tauri/icons/logo.svg" alt="" />
+      <!-- "DeepGit" in Inter Bold, as outlines. Thus the first frame does not wait for a font. -->
+      <span class="name">
+        <svg viewBox="135 -1572 7537 1990" role="img" aria-label="DeepGit"><path fill="#fff" d="M659 0H135V-1490H664Q888 -1490 1050 -1400Q1211 -1311 1298 -1144Q1385 -978 1385 -746Q1385 -513 1298 -346Q1211 -179 1048 -90Q885 0 659 0ZM440 -263H644Q859 -263 970 -379Q1081 -495 1081 -746Q1081 -996 970 -1112Q860 -1227 646 -1227H440ZM2055 22Q1884 22 1760 -48Q1636 -118 1569 -247Q1503 -376 1503 -553Q1503 -726 1569 -856Q1636 -986 1756 -1059Q1877 -1132 2040 -1132Q2186 -1132 2305 -1070Q2424 -1008 2494 -882Q2565 -756 2565 -565V-481H1800Q1805 -344 1876 -274Q1947 -204 2060 -204Q2139 -204 2195 -238Q2252 -271 2276 -336L2548 -285Q2507 -146 2378 -62Q2250 22 2055 22ZM1802 -669H2276Q2265 -778 2206 -842Q2147 -906 2043 -906Q1935 -906 1873 -840Q1811 -773 1802 -669ZM3217 22Q3046 22 2922 -48Q2798 -118 2732 -247Q2665 -376 2665 -553Q2665 -726 2732 -856Q2798 -986 2919 -1059Q3039 -1132 3202 -1132Q3348 -1132 3467 -1070Q3586 -1008 3657 -882Q3727 -756 3727 -565V-481H2962Q2967 -344 3038 -274Q3109 -204 3222 -204Q3301 -204 3358 -238Q3414 -271 3438 -336L3710 -285Q3669 -146 3541 -62Q3412 22 3217 22ZM2964 -669H3438Q3427 -778 3368 -842Q3309 -906 3205 -906Q3097 -906 3035 -840Q2973 -773 2964 -669ZM3875 418V-1118H4170V-930H4184Q4204 -974 4242 -1021Q4281 -1068 4344 -1100Q4408 -1132 4503 -1132Q4627 -1132 4730 -1068Q4833 -1004 4894 -876Q4956 -748 4956 -557Q4956 -371 4896 -242Q4836 -114 4733 -48Q4630 19 4501 19Q4410 19 4347 -12Q4284 -43 4244 -88Q4205 -134 4184 -179H4175V418ZM4409 -222Q4526 -222 4587 -316Q4649 -410 4649 -558Q4649 -705 4588 -798Q4527 -892 4409 -892Q4293 -892 4230 -801Q4168 -710 4168 -558Q4168 -406 4231 -314Q4294 -222 4409 -222ZM5776 20Q5567 20 5409 -72Q5251 -165 5163 -336Q5075 -507 5075 -743Q5075 -984 5166 -1156Q5258 -1328 5415 -1419Q5573 -1510 5769 -1510Q5937 -1510 6073 -1446Q6209 -1382 6296 -1270Q6383 -1157 6404 -1010H6094Q6062 -1117 5980 -1178Q5898 -1239 5774 -1239Q5602 -1239 5493 -1111Q5385 -983 5385 -746Q5385 -509 5492 -380Q5599 -251 5778 -251Q5937 -251 6028 -335Q6119 -419 6123 -562H5799V-794H6419V-608Q6419 -412 6336 -272Q6253 -131 6108 -56Q5963 20 5776 20ZM6588 0V-1118H6888V0ZM6738 -1264Q6670 -1264 6622 -1309Q6574 -1354 6574 -1418Q6574 -1482 6622 -1527Q6670 -1572 6738 -1572Q6806 -1572 6855 -1527Q6903 -1482 6903 -1418Q6903 -1354 6855 -1309Q6806 -1264 6738 -1264ZM7641 -1118V-889H7432V-327Q7432 -223 7534 -223Q7551 -223 7581 -228Q7612 -232 7629 -236L7672 -11Q7622 4 7572 10Q7523 16 7478 16Q7310 16 7221 -66Q7132 -147 7132 -301V-889H6978V-1118H7132V-1384H7432V-1118Z" /></svg>
+      </span>
+    </h1>
+    <p role="status">Opening your repositories…</p>
+    <p class="version">%APP_VERSION%</p>
+  </body>
+</html>

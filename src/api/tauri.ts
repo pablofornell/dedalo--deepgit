@@ -64,6 +64,10 @@ async function invoke<T>(cmd: string, args?: Args): Promise<T> {
 
 // ---------------------------------------------------------------- 5.1 workspace
 
+/** The window has something to show: it takes the place of the start banner (`splash.rs`). Safe to call more than one time. Does nothing in a browser. */
+export async function windowReady(light: boolean): Promise<void> {
+  if (isTauri()) await invoke<void>("window_ready", { light });
+}
 export const workspaceLoad = () => invoke<Workspace>("workspace_load");
 export const workspaceSaveUi = (ui: unknown) => invoke<void>("workspace_save_ui", { ui });
 /** Adds a folder as a project; the backend discovers its repositories. Rejects with `code: ERR_NO_REPOSITORY` when it finds none. */

@@ -110,6 +110,14 @@ Where DeepGit spends its boldness: the **branch matrix**. The rest of the UI sta
 
 ---
 
+### 2.5 Start banner
+
+- A window of 960 x 402 px (2.39:1), without decorations, in the centre of the screen: `splash.html`, `src/splash/`, `src-tauri/src/splash.rs`. It is smaller only when the screen is narrow.
+- It is always dark, with the tile colour and the lane colours of the app icon (`#191A1C`, `#4A86FF`). The mark and the name are in the HTML as SVG, so the first frame has them.
+- The art is a commit graph on its side: time goes from left to right, the trunk is accent blue, branches leave it and merge back. Two dim graphs lie behind it, because a project has many repositories. The history is different at each start.
+- The graph grows for as long as the start takes, so it is also the sign of activity. With reduced motion it is a still picture.
+- The banner is in view for at least 1.6 s. It goes when the workspace is loaded, and after 15 s in any case. The main window first gets the background colour of the theme, so it does not flash white.
+
 ## 3. Typography
 
 | Role | Family | Size / line height | Weight | Token |

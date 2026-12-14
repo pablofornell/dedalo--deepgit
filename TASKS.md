@@ -75,3 +75,6 @@
 - [x] **Unified diff by default:** All text diffs (one-time reset of the stored mode); image diffs unchanged.
 - [x] **Copy path:** Every "Copy path" gives a path that is valid on the OS (`osPath`).
 - [x] **Release notes:** The GitHub Release body starts with the section of `CHANGELOG.md` for the version (`scripts/release-notes.sh`).
+
+## 14. Iteration 7
+- [x] **Start banner:** A window with the name on a growing commit graph while the app opens; the main window is hidden until the workspace is loaded.

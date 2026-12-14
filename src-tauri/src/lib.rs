@@ -4,6 +4,7 @@ mod logsession;
 pub mod memory;
 mod sidebuttons;
 mod spell;
+mod splash;
 mod state;
 mod watcher;
 mod workspace;
@@ -31,6 +32,10 @@ pub fn run() {
     tauri::Builder::default()
         // must be the first plugin: a second launch has to reach the first instance before it creates windows
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            // During the start banner the main window comes by itself.
+            if !app.state::<splash::Splash>().is_over() {
+                return;
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -44,11 +49,13 @@ pub fn run() {
                         | tauri_plugin_window_state::StateFlags::POSITION
                         | tauri_plugin_window_state::StateFlags::MAXIMIZED,
                 )
+                .with_denylist(&[splash::LABEL])
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .manage(splash::Splash::default())
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
 
@@ -86,9 +93,13 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || background.sync_watcher());
             app.manage(state);
             sidebuttons::install(app.handle());
+            // Last: on Windows the creation of a webview runs the event loop, so the main window can call commands
+            // meanwhile. They need the state from above.
+            splash::open(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            splash::window_ready,
             commands::workspace_load,
             commands::workspace_save_ui,
             commands::project_add,
@@ -169,6 +180,8 @@ pub fn run() {
         .run(|app, event| {
             // Managed state is not dropped at exit: remove the askpass socket by hand.
             if let tauri::RunEvent::Exit = event {
+                // The window-state plugin gets this event first, so its file is already there.
+                app.state::<splash::Splash>().at_exit();
                 if let Some(broker) = app.state::<auth::AuthState>().broker.as_ref() {
                     broker.shutdown();
                 }

@@ -43,7 +43,7 @@ dev: ## Run the app in development mode (Vite + Tauri)
 # timestamps and makes cargo recompile (and fully LTO-relink) the app even when nothing changed.
 # `find src` also lists directories: their mtime changes when a file is added, renamed or deleted.
 # node_modules/.package-lock.json is rewritten by every `npm install`.
-FRONTEND_SRC := $(shell find src) index.html package.json package-lock.json \
+FRONTEND_SRC := $(shell find src) index.html splash.html src-tauri/icons/logo.svg package.json package-lock.json \
                 tsconfig.json vite.config.ts $(wildcard node_modules/.package-lock.json)
 NO_BEFORE_BUILD := --config '{"build":{"beforeBuildCommand":null}}'
 

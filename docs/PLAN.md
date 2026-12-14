@@ -47,8 +47,11 @@ src-tauri/                 Tauri app
   src/workspace.rs         projects persistence (JSON in app config dir)
   src/logsession.rs        cached log sessions (section 5.2)
   src/watcher.rs           file watcher -> "repo-changed" events
+  src/splash.rs            start banner; keeps the main window hidden until the UI is ready
   src/auth.rs              auth-prompt events, auth_reply, keyring backend (section 5.6)
+splash.html                page of the start banner (second Vite input)
 src/                       SolidJS UI
+  splash/                  the commit graph of the start banner (canvas, no SolidJS)
   api/types.ts             TS mirror of section 4
   api/tauri.ts             typed invoke wrappers + browser mock fallback
   api/mock.ts              fake multi-repo backend for `npm run dev` in a browser
@@ -233,6 +236,7 @@ with the same name in camelCase (e.g. `logOpen`).
 ### 5.1 Workspace
 | command | args | returns |
 |---|---|---|
+| `window_ready` | `light: bool` | – (ends the start banner: shows the main window, `splash.rs`) |
 | `workspace_load` | – | `Workspace` |
 | `workspace_save_ui` | `ui: Value` | `()` |
 | `project_add` | `path: String` | `Project` (repos discovered, depth ≤ 4, skip `node_modules`, `target`, `.git` internals, hidden dirs except the root; a folder that is a repo is still scanned for nested repos). The name is the folder name; when another project has that name already (compared as in `project_rename`), it gets a number: `api (2)`, `api (3)`. The same folder again returns the project it already is. A folder with no repository fails with `ApiError.code = "noRepository"` (message `No Git repository found in <path>`): the UI answers with `project_init_info` and the initialize dialog, not with an error |
